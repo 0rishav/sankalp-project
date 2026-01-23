@@ -30,9 +30,9 @@ export const isAuthenticated = async (req, res, next) => {
       return next(new ErrorHandler("User not found", 404));
     }
 
-    if (!user.isActive || user.isDeleted) {
-      return next(new ErrorHandler("Account inactive or deleted. Contact support.", 403));
-    }
+    // if (!user.isActive || user.isDeleted) {
+    //   return next(new ErrorHandler("Account inactive or deleted. Contact support.", 403));
+    // }
 
     req.user = {
       _id: user._id,

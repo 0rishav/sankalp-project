@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import slugify from "slugify"
+import slugify from "slugify";
 
 const imageSchema = new mongoose.Schema({
   secure_url: { type: String, required: true },
@@ -29,7 +29,7 @@ const productSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      default:"",
+      default: "",
     },
     description: {
       hindi: { type: String },
@@ -106,7 +106,6 @@ productSchema.pre("save", async function (next) {
 
   next();
 });
-
 
 const Product = mongoose.model("Product", productSchema);
 

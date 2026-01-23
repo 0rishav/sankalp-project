@@ -26,13 +26,14 @@ export const createCategory = CatchAsyncError(async (req, res, next) => {
   }
 
   let iconData = null;
+  const iconFile = req.files?.icon?.[0]; 
 
   try {
-    if (req.file) {
-      const result = await cloudinary.uploader.upload(req.file.path, {
+    if (iconFile) {
+      const result = await cloudinary.uploader.upload(iconFile.path, {
         folder: "category_icons",
-        resource_type: "image",
       });
+
       iconData = {
         secure_url: result.secure_url,
         public_id: result.public_id,
@@ -47,10 +48,7 @@ export const createCategory = CatchAsyncError(async (req, res, next) => {
       metaTitle,
       metaDescription,
       keywords: keywords
-        ? keywords
-            .split(",")
-            .map((k) => k.trim())
-            .join(", ")
+        ? keywords.split(",").map((k) => k.trim()).join(", ")
         : "",
     });
 
@@ -62,9 +60,9 @@ export const createCategory = CatchAsyncError(async (req, res, next) => {
   } catch (error) {
     return next(new ErrorHandler(error.message, 500));
   } finally {
-    if (req.file) {
+    if (iconFile?.path) {
       try {
-        await fs.unlink(req.file.path);
+        await fs.unlink(iconFile.path);
       } catch (err) {
         console.error("Failed to delete temp file:", err.message);
       }
@@ -81,6 +79,7 @@ export const updateCategory = CatchAsyncError(async (req, res, next) => {
     metaDescription,
     keywords,
   } = req.body;
+
   const categoryId = req.params.id;
 
   const category = await Category.findById(categoryId);
@@ -101,23 +100,23 @@ export const updateCategory = CatchAsyncError(async (req, res, next) => {
   category.description = description ?? category.description;
   category.parentCategory = parentCategory ?? category.parentCategory;
   category.metaTitle = metaTitle ?? category.metaTitle;
-  category.metaDescription = metaDescription ?? category.metaDescription;
+  category.metaDescription =
+    metaDescription ?? category.metaDescription;
   category.keywords = keywords ?? category.keywords;
 
-  let newIconData = null;
+  const iconFile = req.files?.icon?.[0]; 
   let oldIconPublicId = category.icon?.public_id;
 
   try {
-    if (req.file) {
-      const result = await cloudinary.uploader.upload(req.file.path, {
+    if (iconFile) {
+      const result = await cloudinary.uploader.upload(iconFile.path, {
         folder: "category_icons",
-        resource_type: "image",
       });
-      newIconData = {
+
+      category.icon = {
         secure_url: result.secure_url,
         public_id: result.public_id,
       };
-      category.icon = newIconData;
 
       if (oldIconPublicId) {
         await cloudinary.uploader.destroy(oldIconPublicId);
@@ -134,32 +133,14 @@ export const updateCategory = CatchAsyncError(async (req, res, next) => {
   } catch (error) {
     return next(new ErrorHandler(error.message, 500));
   } finally {
-    if (req.file) {
+    if (iconFile?.path) {
       try {
-        await fs.unlink(req.file.path);
+        await fs.unlink(iconFile.path);
       } catch (err) {
         console.error("Failed to delete temp file:", err.message);
       }
     }
   }
-});
-
-export const getSingleCategory = CatchAsyncError(async (req, res, next) => {
-  const categoryId = req.params.id;
-
-  const category = await Category.findById(categoryId).populate(
-    "parentCategory",
-    "name slug"
-  );
-
-  if (!category || category.isDeleted) {
-    return next(new ErrorHandler("Category not found", 404));
-  }
-
-  res.status(200).json({
-    success: true,
-    category,
-  });
 });
 
 export const getAllCategories = CatchAsyncError(async (req, res, next) => {
@@ -200,6 +181,24 @@ export const getAllCategories = CatchAsyncError(async (req, res, next) => {
     totalPages: Math.ceil(totalCategories / limit),
     totalCategories,
     categories,
+  });
+});
+
+export const getSingleCategory = CatchAsyncError(async (req, res, next) => {
+  const categoryId = req.params.id;
+
+  const category = await Category.findById(categoryId).populate(
+    "parentCategory",
+    "name slug"
+  );
+
+  if (!category || category.isDeleted) {
+    return next(new ErrorHandler("Category not found", 404));
+  }
+
+  res.status(200).json({
+    success: true,
+    category,
   });
 });
 

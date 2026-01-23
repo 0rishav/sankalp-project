@@ -38,19 +38,19 @@ productDescriptionRouter.put(
 );
 
 productDescriptionRouter.get(
-  "/single-description/:id",
+  "/single-description/:productId",
   isAuthenticated,
   getSingleProductDescription
 );
 
 productDescriptionRouter.delete(
-  "/soft-delete/:id",
+  "/soft-delete/:productId",
   isAuthenticated,
   softDeleteProductDescription
 );
 
 productDescriptionRouter.delete(
-  "/hard-delete/:id",
+  "/hard-delete/:productId",
   isAuthenticated,
   hardDeleteProductDescription
 );

@@ -1,80 +1,95 @@
-import axios from 'axios';
+import axios from "axios";
+
+const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const axiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL, 
-  withCredentials: true, 
+  baseURL: BASE_URL,
+  withCredentials: true,
+  timeout: 30000,
   headers: {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
   },
-  timeout: 10000,
 });
 
-axiosInstance.interceptors.request.use(
-  (config) => {
-    console.log('Making request to:', config.url);
+const plainAxios = axios.create({
+  baseURL: BASE_URL,
+  withCredentials: true,
+});
 
-    return config;
-  },
-  (error) => {
-    console.error('Request error:', error);
-    return Promise.reject(error);
-  }
+const MAX_RETRIES = 3;
+const RETRY_DELAY = 1000;
+
+const getRetryDelay = (attempt) => RETRY_DELAY * Math.pow(2, attempt - 1);
+
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach(({ config, resolve, reject }) => {
+    if (error) reject(error);
+    else {
+      if (token) config.headers.Authorization = `Bearer ${token}`;
+      resolve(axiosInstance(config));
+    }
+  });
+  failedQueue = [];
+};
+
+axiosInstance.interceptors.request.use(
+  (config) => config,
+  (error) => Promise.reject(error)
 );
 
 axiosInstance.interceptors.response.use(
-  (response) => {
-    console.log('Response from:', response.config.url, 'Status:', response.status);
+  (response) => response,
+  async (error) => {
+    const config = error.config;
 
-    return response;
-  },
-  (error) => {
-    console.error('Response error:', error);
-
-    if (error.response) {
-      const { status, data } = error.response;
-
-      if (status === 401) {
-        console.error('Unauthorized access - redirecting to login');
+    if (error.response?.status === 401 && !config._retry) {
+      if (isRefreshing) {
+        return new Promise((resolve, reject) => {
+          failedQueue.push({ config, resolve, reject });
+        });
       }
 
-      // Handle server errors
-      if (status >= 500) {
-        console.error('Server error occurred');
+      config._retry = true;
+      isRefreshing = true;
+
+      try {
+        const response = await plainAxios.post("/user/refresh-token");
+        if (response.data.success) {
+          const newToken = response.data.accessToken;
+          processQueue(null, newToken);
+          config.headers.Authorization = `Bearer ${newToken}`;
+          return axiosInstance(config);
+        } else {
+          processQueue(new Error("Refresh failed"), null);
+          return Promise.reject(new Error("Refresh failed"));
+        }
+      } catch (refreshError) {
+        processQueue(refreshError, null);
+        return Promise.reject(refreshError);
+      } finally {
+        isRefreshing = false;
       }
-
-      // Handle network errors
-      if (status === 0 || !status) {
-        console.error('Network error - check your connection');
-      }
-
-      // Return the error with the response data
-      return Promise.reject({
-        status,
-        message: data?.message || error.message,
-        data: data,
-      });
     }
 
-    // Handle network errors (no response from server)
-    if (error.code === 'NETWORK_ERROR' || error.code === 'ECONNABORTED') {
-      return Promise.reject({
-        status: 0,
-        message: 'Network error - please check your connection',
-        data: null,
-      });
-    }
+    if (!config || (config.__retryCount || 0) >= MAX_RETRIES)
+      return Promise.reject(error);
 
-    // Handle timeout errors
-    if (error.code === 'ECONNABORTED') {
-      return Promise.reject({
-        status: 408,
-        message: 'Request timeout - please try again',
-        data: null,
-      });
-    }
+    const isRetryable =
+      !error.response ||
+      error.response.status >= 500 ||
+      error.code === "ECONNABORTED" ||
+      error.code === "NETWORK_ERROR";
 
-    // Return other errors as-is
-    return Promise.reject(error);
+    if (!isRetryable) return Promise.reject(error);
+
+    config._retryCount = (config._retryCount || 0) + 1;
+    const delay = getRetryDelay(config.__retryCount);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+
+    return axiosInstance(config);
   }
 );
 

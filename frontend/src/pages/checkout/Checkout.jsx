@@ -1,398 +1,422 @@
-import React, { useState } from 'react';
-import { useCart } from '../../context/CartContext';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from "react";
+import { useSelector, useDispatch } from "react-redux";
+import { Link, useNavigate } from "react-router-dom";
+import { clearCartAPI } from "../../redux/cartAction";
+import axiosInstance from "../../utils/axiosInstance";
+import toast from "react-hot-toast";
 
 const Checkout = () => {
-  const { cart, getTotalPrice, getTotalItems, clearCart } = useCart();
-  const [shippingInfo, setShippingInfo] = useState({
-    firstName: '',
-    lastName: '',
-    address: '',
-    city: '',
-    state: '',
-    zipCode: '',
-    country: '',
-  });
-  const [billingInfo, setBillingInfo] = useState({
-    sameAsShipping: true,
-    firstName: '',
-    lastName: '',
-    address: '',
-    city: '',
-    state: '',
-    zipCode: '',
-    country: '',
-  });
-  const [paymentMethod, setPaymentMethod] = useState('creditCard');
-  const [paymentDetails, setPaymentDetails] = useState({
-    cardNumber: '',
-    expiryDate: '',
-    cvv: '',
-    cardName: '',
+  const dispatch = useDispatch();
+
+  const { items } = useSelector((state) => state.cart);
+
+  console.log(items);
+
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [showNewForm, setShowNewForm] = useState(false);
+
+  const [newAddress, setNewAddress] = useState({
+    name: "",
+    phone: "",
+    addressLine1: "",
+    addressLine2: "",
+    city: "",
+    state: "",
+    pinCode: "",
+    country: "India",
+    landmark: "",
+    type: "Home",
   });
 
-  const handleShippingChange = (e) => {
-    const { name, value } = e.target;
-    setShippingInfo({ ...shippingInfo, [name]: value });
-    if (billingInfo.sameAsShipping) {
-      setBillingInfo({ ...billingInfo, [name]: value });
+  const navigate = useNavigate();
+
+  const totalAmount = items.reduce(
+    (acc, item) => acc + item.finalPrice * item.quantity,
+    0
+  );
+
+  const totalDiscount = items.reduce(
+    (acc, item) => acc + (item.unitPrice - item.finalPrice) * item.quantity,
+    0
+  );
+
+  const taxRate = 0.18;
+  const tax = totalAmount * taxRate;
+
+  const grandTotal = totalAmount + tax;
+
+  const fetchAddresses = async (options = { preserveSelection: true }) => {
+    if (loading) return;
+
+    try {
+      setLoading(true);
+
+      const { data } = await axiosInstance.get("/userAddress/my-address");
+
+      const addresses = Array.isArray(data?.addresses) ? data.addresses : [];
+
+      setAddresses(addresses);
+
+      if (options.preserveSelection && selectedAddress?._id) {
+        const stillExists = addresses.find(
+          (addr) => addr._id === selectedAddress._id
+        );
+
+        if (stillExists) {
+          setSelectedAddress(stillExists);
+          return;
+        }
+      }
+
+      const defaultAddress = addresses.find((addr) => addr.isDefault);
+      setSelectedAddress(defaultAddress || null);
+    } catch (error) {
+      console.error("FETCH_ADDRESSES_ERROR:", error);
+
+      toast.error(
+        error?.response?.data?.message ||
+          "Unable to fetch addresses. Please refresh."
+      );
+
+      setAddresses([]);
+      setSelectedAddress(null);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleBillingChange = (e) => {
-    const { name, value } = e.target;
-    setBillingInfo({ ...billingInfo, [name]: value });
+  useEffect(() => {
+    fetchAddresses();
+  }, []);
+
+  const createAddress = async () => {
+    if (loading) return;
+
+    try {
+      setLoading(true);
+
+      if (
+        !newAddress.name ||
+        !newAddress.phone ||
+        !newAddress.addressLine1 ||
+        !newAddress.city ||
+        !newAddress.state ||
+        !newAddress.pinCode
+      ) {
+        toast.error("Please fill all required address fields");
+        return;
+      }
+
+      const { data } = await axiosInstance.post(
+        "/userAddress/create",
+        newAddress
+      );
+
+      if (data.success) {
+        toast.success(data?.message || "Address added successfully");
+
+        setShowNewForm(false);
+        setNewAddress({
+          name: "",
+          phone: "",
+          addressLine1: "",
+          addressLine2: "",
+          city: "",
+          state: "",
+          pinCode: "",
+          country: "India",
+          landmark: "",
+          type: "Home",
+        });
+
+        await fetchAddresses();
+      }
+    } catch (error) {
+      console.error("CREATE_ADDRESS_ERROR:", error);
+
+      const message =
+        error?.response?.data?.message ||
+        "Failed to add address. Please try again.";
+
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleSameAsShipping = (e) => {
-    const isSame = e.target.checked;
-    setBillingInfo({
-      ...billingInfo,
-      sameAsShipping: isSame,
-      ...(!isSame && shippingInfo),
-    });
+  const setDefault = async (addressId) => {
+    if (!addressId || loading) return;
+
+    try {
+      setLoading(true);
+
+      setAddresses((prev) =>
+        prev.map((addr) => ({
+          ...addr,
+          isDefault: addr._id === addressId,
+        }))
+      );
+
+      const { data } = await axiosInstance.patch(
+        `/userAddress/default/${addressId}`
+      );
+
+      if (data.success) {
+        toast.success(data?.message || "Default address updated");
+      }
+    } catch (error) {
+      console.error("SET_DEFAULT_ADDRESS_ERROR:", error);
+
+      toast.error(
+        error?.response?.data?.message || "Unable to update default address"
+      );
+
+      await fetchAddresses();
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handlePaymentChange = (e) => {
-    const { name, value } = e.target;
-    setPaymentDetails({ ...paymentDetails, [name]: value });
+  const deleteAddress = async (addressId) => {
+    if (!addressId || loading) return;
+
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete this address?"
+    );
+    if (!confirmDelete) return;
+
+    try {
+      setLoading(true);
+
+      setAddresses((prev) => prev.filter((addr) => addr._id !== addressId));
+
+      const { data } = await axiosInstance.patch(
+        `/userAddress/soft-delete/${addressId}`
+      );
+
+      if (data.success) {
+        toast.success(data?.message || "Address deleted successfully");
+
+        setSelectedAddress((prev) => (prev?._id === addressId ? null : prev));
+      }
+    } catch (error) {
+      console.error("DELETE_ADDRESS_ERROR:", error);
+
+      toast.error(error?.response?.data?.message || "Failed to delete address");
+
+      await fetchAddresses();
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleSubmitOrder = (e) => {
+  const handleSubmitOrder = async (e) => {
     e.preventDefault();
-    // In a real app, this would submit to a backend
-    alert('Order placed successfully! (This is a demo)');
-    clearCart();
-    // Redirect to a success page or home
+
+    if (!selectedAddress) {
+      toast.warning("Please select a delivery address");
+      return;
+    }
+
+    try {
+      const orderItems = items.map((item) => ({
+        productId: item.productId,
+        productName: item.productName,
+        variant: item.variant || null,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        discountPrice: item.discountPrice || 0,
+        finalPrice: item.finalPrice,
+        totalPrice: item.totalPrice,
+        media: Array.isArray(item.media) ? item.media : [],
+        metaSnapshot: item.metaSnapshot || {},
+      }));
+
+      const { data } = await axiosInstance.post("/order/create", {
+        shippingAddressId: selectedAddress._id,
+        shippingAddressSnapshot: selectedAddress,
+        items: orderItems,
+        notes: "",
+        totalAmount,
+        totalDiscount,
+        grandTotal,
+      });
+
+      if (data.success) {
+        toast.success(data.message);
+        navigate("/orders");
+        dispatch(clearCartAPI());
+      }
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message ||
+          "Failed to place order. Please try again."
+      );
+    }
   };
 
-  if (cart.items.length === 0) {
+  if (!items.length) {
     return (
-      <div className="min-h-screen bg-gray-50 py-8 pt-24">
-        <div className="container mx-auto px-4 text-center">
-          <h1 className="text-4xl font-bold text-gray-800 mb-4">Checkout</h1>
-          <p className="text-gray-600 mb-8">Your cart is empty. Add some items before checking out.</p>
-          <Link
-            to="/products"
-            className="bg-orange-600 text-white px-6 py-3 rounded-md hover:bg-orange-700 transition-colors duration-200"
-          >
-            Go to Products
-          </Link>
-        </div>
+      <div className="min-h-screen pt-24 flex flex-col items-center">
+        <h1 className="text-3xl font-bold">Checkout</h1>
+        <p className="text-gray-600 mt-2">Your cart is empty</p>
+        <Link to="/products" className="mt-4 text-orange-600 font-semibold">
+          Go to Products
+        </Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8 pt-24">
-      <div className="container mx-auto px-4">
-        <h1 className="text-4xl font-bold text-gray-800 mb-8">Checkout</h1>
+    <div className="min-h-screen bg-gray-100 pt-24 px-4 lg:px-20">
+      <h1 className="text-4xl font-bold mb-8">Checkout</h1>
 
-        <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Left Column - Forms */}
-          <div className="space-y-8">
-            {/* Shipping Information */}
-            <div className="bg-white p-6 rounded-lg shadow-md">
-              <h2 className="text-2xl font-semibold text-gray-800 mb-4">Shipping Information</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <input
-                  type="text"
-                  name="firstName"
-                  placeholder="First Name"
-                  value={shippingInfo.firstName}
-                  onChange={handleShippingChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  required
-                />
-                <input
-                  type="text"
-                  name="lastName"
-                  placeholder="Last Name"
-                  value={shippingInfo.lastName}
-                  onChange={handleShippingChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  required
-                />
-                <input
-                  type="text"
-                  name="address"
-                  placeholder="Address"
-                  value={shippingInfo.address}
-                  onChange={handleShippingChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 md:col-span-2"
-                  required
-                />
-                <input
-                  type="text"
-                  name="city"
-                  placeholder="City"
-                  value={shippingInfo.city}
-                  onChange={handleShippingChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  required
-                />
-                <input
-                  type="text"
-                  name="state"
-                  placeholder="State"
-                  value={shippingInfo.state}
-                  onChange={handleShippingChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  required
-                />
-                <input
-                  type="text"
-                  name="zipCode"
-                  placeholder="ZIP Code"
-                  value={shippingInfo.zipCode}
-                  onChange={handleShippingChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  required
-                />
-                <select
-                  name="country"
-                  value={shippingInfo.country}
-                  onChange={handleShippingChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  required
+      <form
+        onSubmit={handleSubmitOrder}
+        className="grid grid-cols-1 lg:grid-cols-3 gap-8"
+      >
+        {/* ================= ADDRESS SECTION ================= */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="bg-white rounded-lg shadow p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-semibold">Delivery Address</h2>
+              <button
+                type="button"
+                onClick={() => setShowNewForm(!showNewForm)}
+                className="text-orange-600 font-semibold"
+              >
+                + Add New
+              </button>
+            </div>
+
+            {/* SAVED ADDRESSES */}
+            <div className="space-y-4">
+              {addresses?.map((addr) => (
+                <div
+                  key={addr._id}
+                  className={`border rounded-lg p-4 cursor-pointer ${
+                    selectedAddress?._id === addr._id
+                      ? "border-orange-600 bg-orange-50"
+                      : ""
+                  }`}
+                  onClick={() => setSelectedAddress(addr)}
                 >
-                  <option value="">Select Country</option>
-                  <option value="US">United States</option>
-                  <option value="CA">Canada</option>
-                  <option value="IN">India</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Billing Information */}
-            <div className="bg-white p-6 rounded-lg shadow-md">
-              <h2 className="text-2xl font-semibold text-gray-800 mb-4">Billing Information</h2>
-              <div className="mb-4">
-                <label className="flex items-center">
-                  <input
-                    type="checkbox"
-                    checked={billingInfo.sameAsShipping}
-                    onChange={handleSameAsShipping}
-                    className="mr-2"
-                  />
-                  Same as shipping address
-                </label>
-              </div>
-              {!billingInfo.sameAsShipping && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <input
-                    type="text"
-                    name="firstName"
-                    placeholder="First Name"
-                    value={billingInfo.firstName}
-                    onChange={handleBillingChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="lastName"
-                    placeholder="Last Name"
-                    value={billingInfo.lastName}
-                    onChange={handleBillingChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="address"
-                    placeholder="Address"
-                    value={billingInfo.address}
-                    onChange={handleBillingChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 md:col-span-2"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="city"
-                    placeholder="City"
-                    value={billingInfo.city}
-                    onChange={handleBillingChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="state"
-                    placeholder="State"
-                    value={billingInfo.state}
-                    onChange={handleBillingChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="zipCode"
-                    placeholder="ZIP Code"
-                    value={billingInfo.zipCode}
-                    onChange={handleBillingChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  <select
-                    name="country"
-                    value={billingInfo.country}
-                    onChange={handleBillingChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  >
-                    <option value="">Select Country</option>
-                    <option value="US">United States</option>
-                    <option value="CA">Canada</option>
-                    <option value="IN">India</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              )}
-            </div>
-
-            {/* Payment Information */}
-            <div className="bg-white p-6 rounded-lg shadow-md">
-              <h2 className="text-2xl font-semibold text-gray-800 mb-4">Payment Information</h2>
-              <div className="mb-4">
-                <label className="block text-gray-700 mb-2">Payment Method</label>
-                <div className="space-y-2">
-                  <label className="flex items-center">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="creditCard"
-                      checked={paymentMethod === 'creditCard'}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="mr-2"
-                    />
-                    Credit Card
-                  </label>
-                  <label className="flex items-center">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="paypal"
-                      checked={paymentMethod === 'paypal'}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="mr-2"
-                    />
-                    PayPal
-                  </label>
-                  <label className="flex items-center">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="cod"
-                      checked={paymentMethod === 'cod'}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="mr-2"
-                    />
-                    Cash on Delivery
-                  </label>
-                </div>
-              </div>
-              {paymentMethod === 'creditCard' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <input
-                    type="text"
-                    name="cardNumber"
-                    placeholder="Card Number"
-                    value={paymentDetails.cardNumber}
-                    onChange={handlePaymentChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 md:col-span-2"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="expiryDate"
-                    placeholder="MM/YY"
-                    value={paymentDetails.expiryDate}
-                    onChange={handlePaymentChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="cvv"
-                    placeholder="CVV"
-                    value={paymentDetails.cvv}
-                    onChange={handlePaymentChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  <input
-                    type="text"
-                    name="cardName"
-                    placeholder="Name on Card"
-                    value={paymentDetails.cardName}
-                    onChange={handlePaymentChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 md:col-span-2"
-                    required
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Right Column - Order Summary */}
-          <div className="bg-white p-6 rounded-lg shadow-md">
-            <h2 className="text-2xl font-semibold text-gray-800 mb-4">Order Summary</h2>
-            <div className="space-y-4 mb-4">
-              {cart.items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="w-12 h-12 object-cover rounded-md"
-                      onError={(e) => {
-                        e.target.src = '/img/placeholder.jpg';
-                      }}
-                    />
+                  <div className="flex justify-between">
                     <div>
-                      <h3 className="text-sm font-semibold text-gray-800">{item.name}</h3>
-                      <p className="text-xs text-gray-600">Qty: {item.quantity}</p>
+                      <p className="font-semibold">
+                        {addr.name} ({addr.type})
+                      </p>
+                      <p className="text-sm text-gray-600">
+                        {addr.addressLine1}, {addr.city}, {addr.state} -{" "}
+                        {addr.pinCode}
+                      </p>
+                      <p className="text-sm">📞 {addr.phone}</p>
+                    </div>
+                    <div className="text-sm space-y-1 text-right">
+                      {!addr.isDefault && (
+                        <button
+                          type="button"
+                          onClick={() => setDefault(addr._id)}
+                          className="text-blue-600 block"
+                        >
+                          Set Default
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => deleteAddress(addr._id)}
+                        className="text-red-600 block"
+                      >
+                        Delete
+                      </button>
                     </div>
                   </div>
-                  <span className="text-sm font-semibold">${(item.price * item.quantity).toFixed(2)}</span>
                 </div>
               ))}
             </div>
-            <div className="border-t pt-4">
-              <div className="flex justify-between mb-2">
-                <span className="text-gray-600">Subtotal ({getTotalItems()} items)</span>
-                <span className="text-gray-800 font-semibold">${getTotalPrice().toFixed(2)}</span>
+
+            {/* NEW ADDRESS FORM */}
+            {showNewForm && (
+              <div className="mt-6 border-t pt-4 grid grid-cols-2 gap-4">
+                {Object.keys(newAddress).map(
+                  (key) =>
+                    key !== "type" && (
+                      <input
+                        key={key}
+                        placeholder={key}
+                        value={newAddress[key]}
+                        onChange={(e) =>
+                          setNewAddress({
+                            ...newAddress,
+                            [key]: e.target.value,
+                          })
+                        }
+                        className="border px-3 py-2 rounded"
+                      />
+                    )
+                )}
+                <button
+                  type="button"
+                  onClick={createAddress}
+                  disabled={loading}
+                  className="col-span-2 bg-orange-600 text-white py-2 rounded"
+                >
+                  Save Address
+                </button>
               </div>
-              <div className="flex justify-between mb-2">
-                <span className="text-gray-600">Shipping</span>
-                <span className="text-gray-800">Free</span>
+            )}
+          </div>
+        </div>
+
+        {/* ================= ORDER SUMMARY ================= */}
+        <div className="bg-white rounded-lg shadow p-6 h-fit sticky top-28">
+          <h2 className="text-xl font-semibold mb-4">Order Summary</h2>
+
+          {items.map((item) => (
+            <div key={item.productId} className="mb-4 border-b pb-2">
+              <div className="flex justify-between">
+                <p className="font-medium">{item.productName}</p>
+                <span>₹ {item.unitPrice.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between mb-2">
-                <span className="text-gray-600">Tax</span>
-                <span className="text-gray-800">${(getTotalPrice() * 0.1).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between text-lg font-bold">
-                <span>Total</span>
-                <span className="text-orange-600">${(getTotalPrice() * 1.1).toFixed(2)}</span>
+              <div className="flex justify-between text-sm text-gray-600">
+                <p>Quantity: {item.quantity}</p>
+                <p>Total: ₹ {(item.unitPrice * item.quantity).toFixed(2)}</p>
               </div>
             </div>
-            <button
-              type="submit"
-              className="w-full bg-orange-600 text-white py-3 rounded-md hover:bg-orange-700 transition-colors duration-200 mt-4"
-            >
-              Place Order
-            </button>
-            <Link
-              to="/cart"
-              className="w-full bg-gray-200 text-gray-800 py-3 rounded-md hover:bg-gray-300 transition-colors duration-200 mt-2 block text-center"
-            >
-              Back to Cart
-            </Link>
+          ))}
+
+          <div className="border-t pt-4 text-sm space-y-2">
+            <div className="flex justify-between">
+              <span>Subtotal</span>
+              <span>₹ {totalAmount.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Tax (18%)</span>
+              <span>₹ {tax.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between font-bold text-lg">
+              <span>Total</span>
+              <span className="text-orange-600">₹ {grandTotal.toFixed(2)}</span>
+            </div>
           </div>
-        </form>
-      </div>
+
+          <button
+            type="submit"
+            className="w-full mt-6 bg-orange-600 text-white py-3 rounded"
+          >
+            Place Order
+          </button>
+
+          <Link
+            to="/cart"
+            className="block text-center mt-3 bg-gray-200 py-3 rounded"
+          >
+            Back to Cart
+          </Link>
+        </div>
+      </form>
     </div>
   );
 };

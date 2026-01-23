@@ -3,6 +3,7 @@ import { hasRole, isAuthenticated } from "../middlewares/auth.js";
 import {
   createProduct,
   getAllProducts,
+  getAllPublicProducts,
   getLowStockProducts,
   getProductsByBrand,
   getProductsByCategory,
@@ -27,10 +28,12 @@ productRouter.post(
   isAuthenticated,
   hasRole("admin"),
   createUploadMiddleware([{ name: "images", maxCount: 5 }]),
-  createProduct
+  createProduct,
 );
 
 productRouter.get("/all-product", isAuthenticated, getAllProducts);
+
+productRouter.get("/all-public-products", isAuthenticated, hasRole("admin"), getAllPublicProducts);
 
 productRouter.get("/search", isAuthenticated, searchProducts);
 
@@ -40,7 +43,7 @@ productRouter.get(
   "/lowStock-product",
   isAuthenticated,
   hasRole("admin"),
-  getLowStockProducts
+  getLowStockProducts,
 );
 
 productRouter.put(
@@ -48,7 +51,7 @@ productRouter.put(
   isAuthenticated,
   hasRole("admin"),
   createUploadMiddleware([{ name: "images", maxCount: 5 }]),
-  updateProduct
+  updateProduct,
 );
 
 productRouter.get("/single-product/:id", isAuthenticated, getSingleProduct);
@@ -56,62 +59,62 @@ productRouter.get("/single-product/:id", isAuthenticated, getSingleProduct);
 productRouter.get(
   "/product-by-category/:categoryId",
   isAuthenticated,
-  getProductsByCategory
+  getProductsByCategory,
 );
 
 productRouter.get(
   "/product-by-brand/:brandId",
   isAuthenticated,
-  getProductsByBrand
+  getProductsByBrand,
 );
 
 productRouter.get(
   "/product-summary/:id",
   isAuthenticated,
   hasRole("admin"),
-  getProductSummary
+  getProductSummary,
 );
 
 productRouter.patch(
   "/update-stock/:id",
   isAuthenticated,
   hasRole("admin"),
-  updateProductStock
+  updateProductStock,
 );
 
 productRouter.patch(
   "/update-price/:id",
   isAuthenticated,
   hasRole("admin"),
-  updateProductPrice
+  updateProductPrice,
 );
 
 productRouter.delete(
   "/soft-delete/:id",
   isAuthenticated,
   hasRole("admin"),
-  softDeleteProduct
+  softDeleteProduct,
 );
 
 productRouter.delete(
   "/hard-delete/:id",
   isAuthenticated,
   hasRole("admin"),
-  hardDeleteProduct
+  hardDeleteProduct,
 );
 
 productRouter.patch(
   "/toggle-active/:id",
   isAuthenticated,
   hasRole("admin"),
-  toggleProductIsActive
+  toggleProductIsActive,
 );
 
 productRouter.patch(
   "/toggle-featured/:id",
   isAuthenticated,
   hasRole("admin"),
-  toggleProductIsFeatured
+  toggleProductIsFeatured,
 );
 
 export default productRouter;

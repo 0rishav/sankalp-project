@@ -4,6 +4,7 @@ import Review from "../models/reviewModal.js";
 import cloudinary from "../utils/cloudinaryConfig.js";
 import ErrorHandler from "../utils/ErrorHandler.js";
 import fs from "fs/promises";
+import mongoose from "mongoose";
 
 export const createProduct = CatchAsyncError(async (req, res, next) => {
   let {
@@ -34,21 +35,26 @@ export const createProduct = CatchAsyncError(async (req, res, next) => {
         ? JSON.parse(specifications)
         : specifications || [];
   } catch (err) {
-    console.error("JSON parse error:", err);
     return next(new ErrorHandler("Invalid JSON in request body", 400));
   }
 
-  if (!name?.english || !name?.hindi || !price || !category) {
+  if (
+    !name?.english ||
+    !name?.hindi ||
+    price === undefined ||
+    price === null ||
+    !category
+  ) {
     return next(
       new ErrorHandler(
         "Name (english & hindi), price, and category are required",
-        400
-      )
+        400,
+      ),
     );
   }
 
-  variants = variants.map((v, idx) => ({
-    name: v.name || `Variant ${idx + 1}`,
+  variants = variants.map((v, i) => ({
+    name: v.name || `Variant ${i + 1}`,
     options: v.options || [],
     priceModifier: v.priceModifier || 0,
     stock: v.stock || 0,
@@ -60,21 +66,18 @@ export const createProduct = CatchAsyncError(async (req, res, next) => {
   }));
 
   let uploadedImages = [];
+  const imageFiles = req.files?.images || [];
 
   try {
-    if (req.files && req.files.images && req.files.images.length > 0) {
-      for (const file of req.files.images) {
-        console.log("Uploading file:", file.path);
-        const result = await cloudinary.uploader.upload(file.path, {
-          folder: "product_images",
-          resource_type: "image",
-        });
-        console.log("Uploaded result:", result);
-        uploadedImages.push({
-          secure_url: result.secure_url,
-          public_id: result.public_id,
-        });
-      }
+    for (const file of imageFiles) {
+      const result = await cloudinary.uploader.upload(file.path, {
+        folder: "product_images",
+      });
+
+      uploadedImages.push({
+        secure_url: result.secure_url,
+        public_id: result.public_id,
+      });
     }
 
     const product = await Product.create({
@@ -106,17 +109,13 @@ export const createProduct = CatchAsyncError(async (req, res, next) => {
       product,
     });
   } catch (error) {
-    console.error("Error creating product:", error);
     return next(new ErrorHandler(error.message, 500));
   } finally {
-    if (req.files && req.files.images && req.files.images.length > 0) {
-      for (const file of req.files.images) {
-        try {
-          await fs.unlink(file.path);
-          console.log("Deleted temp file:", file.path);
-        } catch (err) {
-          console.error("Failed to delete temp file:", err.message);
-        }
+    for (const file of imageFiles) {
+      try {
+        await fs.unlink(file.path);
+      } catch (err) {
+        console.error("Temp file delete failed:", err.message);
       }
     }
   }
@@ -148,73 +147,71 @@ export const updateProduct = CatchAsyncError(async (req, res, next) => {
     name = typeof name === "string" ? JSON.parse(name) : name;
     description =
       typeof description === "string" ? JSON.parse(description) : description;
-    tags = typeof tags === "string" ? JSON.parse(tags) : tags || product.tags;
-    variants =
-      typeof variants === "string"
-        ? JSON.parse(variants)
-        : variants || product.variants;
+    tags = typeof tags === "string" ? JSON.parse(tags) : tags;
+    variants = typeof variants === "string" ? JSON.parse(variants) : variants;
     specifications =
       typeof specifications === "string"
         ? JSON.parse(specifications)
-        : specifications || product.specifications;
+        : specifications;
   } catch (err) {
-    console.error("JSON parse error:", err);
     return next(new ErrorHandler("Invalid JSON in request body", 400));
   }
 
-  variants = variants.map((v, idx) => ({
-    name: v.name || `Variant ${idx + 1}`,
-    options: v.options || [],
-    priceModifier: v.priceModifier || 0,
-    stock: v.stock || 0,
-  }));
+  if (variants) {
+    variants = variants.map((v, i) => ({
+      name: v.name || `Variant ${i + 1}`,
+      options: v.options || [],
+      priceModifier: v.priceModifier || 0,
+      stock: v.stock || 0,
+    }));
+  }
 
-  specifications = specifications.map((s) => ({
-    key: s.key || "Key",
-    value: s.value || "Value",
-  }));
+  if (specifications) {
+    specifications = specifications.map((s) => ({
+      key: s.key || "Key",
+      value: s.value || "Value",
+    }));
+  }
 
+  const imageFiles = req.files?.images || [];
   let uploadedImages = [];
 
   try {
-    console.log("Files received for update:", req.files);
-
-    if (req.files && req.files.images && req.files.images.length > 0) {
-      for (const file of req.files.images) {
-        console.log("Uploading file:", file.path);
+    if (imageFiles.length > 0) {
+      for (const file of imageFiles) {
         const result = await cloudinary.uploader.upload(file.path, {
           folder: "product_images",
-          resource_type: "image",
         });
-        console.log("Uploaded result:", result);
+
         uploadedImages.push({
           secure_url: result.secure_url,
           public_id: result.public_id,
         });
       }
 
-      if (product.images && product.images.length > 0) {
-        for (const img of product.images) {
-          if (img.public_id) {
-            await cloudinary.uploader.destroy(img.public_id);
-            console.log("Deleted old image:", img.public_id);
-          }
+      for (const img of product.images || []) {
+        if (img.public_id) {
+          await cloudinary.uploader.destroy(img.public_id);
         }
       }
 
       product.images = uploadedImages;
     }
 
-    if (name)
+    if (name) {
       product.name = {
         english: name.english?.trim() || product.name.english,
         hindi: name.hindi?.trim() || product.name.hindi,
       };
-    if (description)
+    }
+
+    if (description) {
       product.description = {
-        english: description?.english?.trim() || product.description.english,
-        hindi: description?.hindi?.trim() || product.description.hindi,
+        english: description.english?.trim() || product.description.english,
+        hindi: description.hindi?.trim() || product.description.hindi,
       };
+    }
+
     if (price !== undefined) product.price = price;
     if (discountPrice !== undefined) product.discountPrice = discountPrice;
     if (stock !== undefined) product.stock = stock;
@@ -222,15 +219,13 @@ export const updateProduct = CatchAsyncError(async (req, res, next) => {
     if (category) product.category = category;
     if (brand) product.brand = brand;
     if (tags) product.tags = tags;
+    if (variants) product.variants = variants;
+    if (specifications) product.specifications = specifications;
     if (metaTitle !== undefined) product.metaTitle = metaTitle;
     if (metaDescription !== undefined)
       product.metaDescription = metaDescription;
-    product.variants = variants;
-    product.specifications = specifications;
 
     await product.save();
-
-    console.log("Product updated:", product);
 
     res.status(200).json({
       success: true,
@@ -238,42 +233,16 @@ export const updateProduct = CatchAsyncError(async (req, res, next) => {
       product,
     });
   } catch (error) {
-    console.error("Error updating product:", error);
     return next(new ErrorHandler(error.message, 500));
   } finally {
-    if (req.files && req.files.images && req.files.images.length > 0) {
-      for (const file of req.files.images) {
-        try {
-          await fs.unlink(file.path);
-          console.log("Deleted temp file:", file.path);
-        } catch (err) {
-          console.error("Failed to delete temp file:", err.message);
-        }
+    for (const file of imageFiles) {
+      try {
+        await fs.unlink(file.path);
+      } catch (err) {
+        console.error("Temp file delete failed:", err.message);
       }
     }
   }
-});
-
-export const getSingleProduct = CatchAsyncError(async (req, res, next) => {
-  const { id } = req.params;
-
-  const product = await Product.findById(id)
-    .populate("category", "name slug")
-    .populate("brand", "name slug")
-    .populate({
-      path: "reviews",
-      select: "userId rating title reviewContent isApproved createdAt",
-      populate: { path: "userId", select: "name email" },
-    });
-
-  if (!product || product.isDeleted) {
-    return next(new ErrorHandler("Product not found", 404));
-  }
-
-  res.status(200).json({
-    success: true,
-    product,
-  });
 });
 
 export const getAllProducts = CatchAsyncError(async (req, res, next) => {
@@ -324,6 +293,28 @@ export const getAllProducts = CatchAsyncError(async (req, res, next) => {
     totalPages,
     totalProducts,
     products,
+  });
+});
+
+export const getSingleProduct = CatchAsyncError(async (req, res, next) => {
+  const { id } = req.params;
+
+  const product = await Product.findById(id)
+    .populate("category", "name slug")
+    .populate("brand", "name slug")
+    .populate({
+      path: "reviews",
+      select: "userId rating title reviewContent isApproved createdAt",
+      populate: { path: "userId", select: "name email" },
+    });
+
+  if (!product || product.isDeleted) {
+    return next(new ErrorHandler("Product not found", 404));
+  }
+
+  res.status(200).json({
+    success: true,
+    product,
   });
 });
 
@@ -413,7 +404,7 @@ export const hardDeleteProduct = CatchAsyncError(async (req, res, next) => {
       } catch (err) {
         console.error(
           `Failed to delete Cloudinary image ${img.public_id}:`,
-          err.message
+          err.message,
         );
       }
     }
@@ -458,7 +449,7 @@ export const toggleProductIsFeatured = CatchAsyncError(
       message: `Product isFeatured set to ${product.isFeatured}`,
       product,
     });
-  }
+  },
 );
 
 export const getProductsByCategory = CatchAsyncError(async (req, res, next) => {
@@ -599,34 +590,58 @@ export const updateProductStock = CatchAsyncError(async (req, res, next) => {
 
   stock = Number(stock);
 
-  if (stock === undefined || isNaN(stock) || stock < 0) {
+  if (!Number.isFinite(stock) || stock < 0) {
     return next(new ErrorHandler("Stock must be a non-negative number", 400));
   }
 
-  const product = await Product.findById(id);
-  if (!product) return next(new ErrorHandler("Product not found", 404));
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-  const totalVariantStock = product.variants.reduce((acc, v) => acc + v.stock, 0);
+  try {
+    const product = await Product.findOne({
+      _id: id,
+      isDeleted: false,
+    }).session(session);
 
-  if (stock < totalVariantStock) {
-    const ratio = stock / totalVariantStock;
-    product.variants = product.variants.map(v => ({
-      ...v.toObject(),
-      stock: Math.floor(v.stock * ratio),
-    }));
+    if (!product) {
+      throw new ErrorHandler("Product not found", 404);
+    }
+
+    const totalVariantStock = product.variants.reduce(
+      (acc, v) => acc + v.stock,
+      0,
+    );
+
+    if (stock < totalVariantStock) {
+      const ratio = stock / totalVariantStock;
+
+      product.variants = product.variants.map((v) => ({
+        ...v.toObject(),
+        stock: Math.floor(v.stock * ratio),
+      }));
+    }
+
+    product.stock = stock;
+
+    await product.save({ session });
+    await session.commitTransaction();
+    session.endSession();
+
+    res.status(200).json({
+      success: true,
+      message: "Product stock updated successfully",
+      data: {
+        productId: product._id,
+        stock: product.stock,
+        variants: product.variants,
+      },
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(error);
   }
-
-  product.stock = stock;
-  await product.save();
-
-  res.status(200).json({
-    success: true,
-    message: "Product stock updated successfully",
-    stock: product.stock,
-    variants: product.variants,
-  });
 });
-
 
 export const updateProductPrice = CatchAsyncError(async (req, res, next) => {
   const { id } = req.params;
@@ -641,13 +656,13 @@ export const updateProductPrice = CatchAsyncError(async (req, res, next) => {
     (isNaN(discountPrice) || discountPrice < 0)
   ) {
     return next(
-      new ErrorHandler("Discount price must be a non-negative number", 400)
+      new ErrorHandler("Discount price must be a non-negative number", 400),
     );
   }
 
   if (discountPrice !== undefined && discountPrice > price) {
     return next(
-      new ErrorHandler("Discount price cannot be greater than price", 400)
+      new ErrorHandler("Discount price cannot be greater than price", 400),
     );
   }
 
@@ -716,5 +731,22 @@ export const getLowStockProducts = CatchAsyncError(async (req, res, next) => {
     totalPages: Math.ceil(total / limit),
     total,
     products,
+  });
+});
+
+export const getAllPublicProducts = CatchAsyncError(async (req, res, next) => {
+  const products = await Product.find({
+    isActive: true,
+    isDeleted: false,
+  }).select("_id name description stock images");
+
+  if (!products || products.length === 0) {
+    return next(new ErrorHandler("No products found", 404));
+  }
+
+  res.status(200).json({
+    success: true,
+    count: products.length,
+    data: products,
   });
 });

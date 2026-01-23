@@ -2,62 +2,87 @@ import mongoose from "mongoose";
 
 const cartItemSchema = new mongoose.Schema(
   {
-    productId: {
+    product: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Product",
       required: true,
     },
-    quantity: { type: Number, required: true, default: 1, min: 1 },
-    variant: { type: String },
-    price: { type: Number, required: true, min: 0 },
-    discountPrice: { type: Number, min: 0 },
-    addedAt: { type: Date, default: Date.now },
+
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    // 🔒 SNAPSHOT (price change se bachne ke liye)
+    price: {
+      type: Number,
+      required: true,
+    },
+
+    discountPrice: {
+      type: Number,
+    },
+
+    name: {
+      type: String,
+      required: true,
+    },
+
+    image: {
+      type: String,
+    },
   },
   { _id: false }
 );
 
 const cartSchema = new mongoose.Schema(
   {
-    userId: {
+    user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
       unique: true,
+      index: true,
     },
-    items: [cartItemSchema],
-    totalAmount: { type: Number, default: 0, min: 0 },
-    totalDiscount: { type: Number, default: 0, min: 0 },
-    appliedCoupon: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Coupon",
-      default: null,
-    },
-    appliedDiscountAmount: { type: Number, default: 0, min: 0 },
-    appliedAt: { type: Date },
 
-    isActive: { type: Boolean, default: true },
-    isDeleted: { type: Boolean, default: false },
+    items: [cartItemSchema],
+
+    totalQuantity: {
+      type: Number,
+      default: 0,
+    },
+
+    totalPrice: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );
 
-cartSchema.index({ userId: 1 });
+cartSchema.pre("save", function (next) {
+  let totalQty = 0;
+  let totalPrice = 0;
 
-cartSchema.methods.calculateTotals = function () {
-  this.totalAmount = this.items.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  );
-  this.totalDiscount = this.items.reduce(
-    (sum, item) => sum + (item.discountPrice || 0) * item.quantity,
-    0
-  );
-  if (this.appliedCoupon && this.appliedDiscountAmount) {
-    this.totalDiscount += this.appliedDiscountAmount;
-  }
-  return { totalAmount: this.totalAmount, totalDiscount: this.totalDiscount };
-};
+  this.items.forEach((item) => {
+    totalQty += item.quantity;
+
+    const finalPrice =
+      item.discountPrice && item.discountPrice > 0
+        ? item.discountPrice
+        : item.price;
+
+    totalPrice += finalPrice * item.quantity;
+  });
+
+  this.totalQuantity = totalQty;
+  this.totalPrice = totalPrice;
+
+  next();
+});
+cartSchema.index({ user: 1 });
+cartSchema.index({ "items.product": 1 });
 
 const Cart = mongoose.model("Cart", cartSchema);
-
 export default Cart;

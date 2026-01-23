@@ -21,7 +21,12 @@ brandRouter.post(
   createBrand
 );
 
-brandRouter.get("/all-brand", isAuthenticated, getAllBrands);
+brandRouter.get(
+  "/all-brand",
+  isAuthenticated,
+  hasRole("admin", "user"),
+  getAllBrands
+);
 
 brandRouter.put(
   "/update-brand/:id",

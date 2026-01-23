@@ -54,19 +54,18 @@ export const AuthProvider = ({ children }) => {
       const response = await authService.login(credentials);
 
       if (response.success) {
-        // Update Redux state with user data
         dispatch(setUser(response.user));
-        dispatch(setLoading(false)); // Clear loading state after successful login
+        dispatch(setLoading(false)); 
         return { success: true, user: response.user };
       } else {
         dispatch(setError(response.message || 'Login failed'));
-        dispatch(setLoading(false)); // Clear loading state after failed login
+        dispatch(setLoading(false));
         return { success: false, message: response.message || 'Login failed' };
       }
     } catch (error) {
       console.error('Login error:', error);
       dispatch(setError(error.message || 'Login failed. Please try again.'));
-      dispatch(setLoading(false)); // Clear loading state after error
+      dispatch(setLoading(false)); 
       return {
         success: false,
         message: error.message || 'Login failed. Please try again.'

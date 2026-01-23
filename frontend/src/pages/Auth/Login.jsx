@@ -1,42 +1,81 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import AuthBackground from '../../components/shared/AuthBackground';
-import Logo from '../../../public/img/sankalps.png';
-import { useAuth } from '../../context/AuthContext';
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import AuthBackground from "../../components/shared/AuthBackground";
+import Logo from "../../../public/img/sankalps.png";
+import { Eye, EyeOff } from "lucide-react";
+import axiosInstance from "../../utils/axiosInstance";
+import { useDispatch } from "react-redux";
+import { setUser } from "../../redux/authslice";
 
 const Login = () => {
   const [formData, setFormData] = useState({
-    identifier: '',
-    password: ''
+    identifier: "",
+    password: "",
   });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
-  const { login } = useAuth();
+  const dispatch = useDispatch();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
-    if (error) setError('');
+    if (error) setError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setError('');
+    setError("");
 
     try {
-      const result = await login(formData);
-      if (result.success) {
-        navigate('/');
-      } else {
+      const res = await axiosInstance.post("/user/login", formData, {
+        withCredentials: true,
+      });
+
+      const result = res.data;
+
+      if (!result.success) {
         setError(result.message);
+        return;
       }
+
+      dispatch(
+        setUser({
+          ...result.user,
+          stepMessage: result.stepMessage || "",
+        })
+      );
+
+      const { role, isActive, kycStatus } = result.user;
+
+      if (role === "admin" || role === "super_admin") {
+        navigate("/admin-dashboard");
+        return;
+      }
+
+      if (role === "agent" || role === "sponsorer") {
+        const step1Done = isActive === true;
+        const step2Done = kycStatus === "verified";
+
+        if (!step1Done || !step2Done) {
+          navigate("/verification-page");
+        } else {
+          navigate("/agent-dashboard");
+        }
+        return;
+      }
+
+      navigate("/");
     } catch (err) {
-      setError('Login failed. Please try again.');
+      console.error(err);
+      setError(
+        err.response?.data?.message || "Login failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -55,14 +94,17 @@ const Login = () => {
             role="region"
             style={{
               backgroundImage: `url('/img/poster5.png')`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center'
+              backgroundSize: "cover",
+              backgroundPosition: "center",
             }}
           >
             <div className="absolute inset-0 bg-black/45" aria-hidden="true" />
             <div className="relative z-10 text-white">
               <h3 className="text-3xl font-extrabold mb-4">Welcome back</h3>
-              <p className="mb-6 opacity-90">Sign in to access your dashboard, manage orders and track shipments. Secure and fast — built for merchants.</p>
+              <p className="mb-6 opacity-90">
+                Sign in to access your dashboard, manage orders and track
+                shipments. Secure and fast — built for merchants.
+              </p>
               <ul className="space-y-2 opacity-95">
                 <li>• Quick product management</li>
                 <li>• Real-time order tracking</li>
@@ -76,10 +118,16 @@ const Login = () => {
             <div className="mb-6 text-center">
               <img src={Logo} alt="Logo" className="mx-auto mb-3 h-24 w-auto" />
               <h2 className="text-xl font-bold text-gray-900">लॉगिन</h2>
-              <p className="text-sm text-gray-600 mt-1">आपका खाता में प्रवेश करें</p>
+              <p className="text-sm text-gray-600 mt-1">
+                आपका खाता में प्रवेश करें
+              </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4" aria-label="Login form">
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-4"
+              aria-label="Login form"
+            >
               {error && (
                 <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
                   {error}
@@ -87,7 +135,12 @@ const Login = () => {
               )}
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="identifier">ईमेल या फोन</label>
+                <label
+                  className="block text-sm font-medium text-gray-700 mb-2"
+                  htmlFor="identifier"
+                >
+                  ईमेल या फोन
+                </label>
                 <input
                   type="text"
                   id="identifier"
@@ -101,24 +154,49 @@ const Login = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="password">पासवर्ड</label>
-                <input
-                  type="password"
-                  id="password"
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  required
-                />
+                <label
+                  className="block text-sm font-medium text-gray-700 mb-2"
+                  htmlFor="password"
+                >
+                  पासवर्ड
+                </label>
+
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    id="password"
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    required
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-orange-600"
+                    aria-label="Toggle password visibility"
+                  >
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-between text-sm">
                 <label className="inline-flex items-center">
-                  <input type="checkbox" className="form-checkbox h-4 w-4 text-orange-600" />
+                  <input
+                    type="checkbox"
+                    className="form-checkbox h-4 w-4 text-orange-600"
+                  />
                   <span className="ml-2 text-gray-700">Remember me</span>
                 </label>
-                <Link to="/forgot-password" className="text-orange-600 hover:underline">Forgot?</Link>
+                <Link
+                  to="/forgot-password"
+                  className="text-orange-600 hover:underline"
+                >
+                  Forgot?
+                </Link>
               </div>
 
               <button
@@ -126,7 +204,7 @@ const Login = () => {
                 disabled={loading}
                 className="w-full bg-orange-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-orange-700 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loading ? 'लॉगिन हो रहा है...' : 'लॉगिन करें'}
+                {loading ? "लॉगिन हो रहा है..." : "लॉगिन करें"}
               </button>
 
               <div className="pt-4">
@@ -135,18 +213,35 @@ const Login = () => {
                     <div className="w-full border-t border-gray-200" />
                   </div>
                   <div className="relative flex justify-center text-sm">
-                    <span className="bg-white/95 px-3 text-gray-500">or continue with</span>
+                    <span className="bg-white/95 px-3 text-gray-500">
+                      or continue with
+                    </span>
                   </div>
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <button type="button" className="py-2 px-3 border rounded-lg flex items-center justify-center text-sm hover:bg-gray-50">Google</button>
-                  <button type="button" className="py-2 px-3 border rounded-lg flex items-center justify-center text-sm hover:bg-gray-50">Facebook</button>
+                  <button
+                    type="button"
+                    className="py-2 px-3 border rounded-lg flex items-center justify-center text-sm hover:bg-gray-50"
+                  >
+                    Google
+                  </button>
+                  <button
+                    type="button"
+                    className="py-2 px-3 border rounded-lg flex items-center justify-center text-sm hover:bg-gray-50"
+                  >
+                    Facebook
+                  </button>
                 </div>
               </div>
             </form>
 
-            <p className="mt-6 text-center text-gray-600 text-sm">खाता नहीं है? <Link to="/signup" className="text-orange-600 hover:underline">साइन अप करें</Link></p>
+            <p className="mt-6 text-center text-gray-600 text-sm">
+              खाता नहीं है?{" "}
+              <Link to="/signup" className="text-orange-600 hover:underline">
+                साइन अप करें
+              </Link>
+            </p>
           </div>
         </div>
       </div>

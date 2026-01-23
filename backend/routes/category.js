@@ -1,6 +1,6 @@
 import express from "express";
 import { hasRole, isAuthenticated } from "../middlewares/auth.js";
-import { upload } from "../utils/multerConfig.js";
+import { createUploadMiddleware } from "../utils/multerConfig.js";
 import {
   createCategory,
   getAllCategories,
@@ -17,17 +17,22 @@ categoryRouter.post(
   "/create-category",
   isAuthenticated,
   hasRole("admin"),
-  upload.single("icon"),
+  createUploadMiddleware([{ name: "icon", maxCount: 1 }]),
   createCategory
 );
 
-categoryRouter.get("/all-category", isAuthenticated, getAllCategories);
+categoryRouter.get(
+  "/all-category",
+  isAuthenticated,
+  hasRole("admin", "user"),
+  getAllCategories
+);
 
 categoryRouter.put(
   "/update-category/:id",
   isAuthenticated,
   hasRole("admin"),
-  upload.single("icon"),
+  createUploadMiddleware([{ name: "icon", maxCount: 1 }]),
   updateCategory
 );
 
@@ -35,7 +40,7 @@ categoryRouter.get("/single-category/:id", isAuthenticated, getSingleCategory);
 
 categoryRouter.patch("/toggle/:id", isAuthenticated, toggleCategoryActive);
 
-categoryRouter.delete("/soft-delete/:id", isAuthenticated, softDeleteCategory);
+categoryRouter.patch("/soft-delete/:id", isAuthenticated, softDeleteCategory);
 
 categoryRouter.delete("/hard-delete/:id", isAuthenticated, hardDeleteCategory);
 

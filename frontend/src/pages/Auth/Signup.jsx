@@ -1,38 +1,75 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import AuthBackground from '../../components/shared/AuthBackground';
-import Logo from '../../../public/img/sankalps.png';
-import { useAuth } from '../../context/AuthContext';
+import React, { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import AuthBackground from "../../components/shared/AuthBackground";
+import Logo from "../../../public/img/sankalps.png";
+import { useAuth } from "../../context/AuthContext";
+import { User, Briefcase, Users } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+
+const roles = [
+  {
+    id: "user",
+    label: "User",
+    desc: "Buy & explore products",
+    icon: User,
+  },
+  {
+    id: "agent",
+    label: "Agent",
+    desc: "Sell & earn commission",
+    icon: Briefcase,
+  },
+  {
+    id: "sponsorer",
+    label: "Sponsorer",
+    desc: "Build & manage network",
+    icon: Users,
+  },
+];
 
 const Signup = () => {
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    phone: '',
-    otp: ''
+    name: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+    phone: "",
+    role: "user",
+    otp: "",
   });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const { register, activateUser } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const queryParams = new URLSearchParams(location.search);
+  const referralCode = queryParams.get("ref");
 
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
-    if (error) setError('');
+    if (error) setError("");
   };
 
   const handleNext = async () => {
-    if (step === 1 && formData.name && formData.email && formData.password && formData.password === formData.confirmPassword) {
+    if (
+      step === 1 &&
+      formData.name &&
+      formData.email &&
+      formData.password &&
+      formData.password === formData.confirmPassword
+    ) {
       setLoading(true);
-      setError('');
+      setError("");
 
       try {
         const result = await register({
@@ -40,7 +77,9 @@ const Signup = () => {
           email: formData.email,
           password: formData.password,
           confirmPassword: formData.confirmPassword,
-          phone: formData.phone
+          phone: formData.phone,
+          role: formData.role,
+          ref: referralCode,
         });
 
         if (result.success) {
@@ -49,7 +88,8 @@ const Signup = () => {
           setError(result.message);
         }
       } catch (err) {
-        setError('साइन अप में त्रुटि। कृपया पुनः प्रयास करें।');
+        console.log(err.message);
+        setError("साइन अप में त्रुटि। कृपया पुनः प्रयास करें।");
       } finally {
         setLoading(false);
       }
@@ -60,23 +100,24 @@ const Signup = () => {
     e.preventDefault();
     if (step === 2 && formData.otp) {
       setLoading(true);
-      setError('');
+      setError("");
 
       try {
         const result = await activateUser({
-          activation_code: formData.otp
+          activation_code: formData.otp,
         });
 
         if (result.success) {
-          setSuccess('साइन अप सफल! आपका खाता सक्रिय हो गया है।');
+          setSuccess("साइन अप सफल! आपका खाता सक्रिय हो गया है।");
           setTimeout(() => {
-            navigate('/login');
+            navigate("/login");
           }, 2000);
         } else {
           setError(result.message);
         }
       } catch (err) {
-        setError('साइन अप में त्रुटि। कृपया पुनः प्रयास करें।');
+        console.log(err.message);
+        setError("साइन अप में त्रुटि। कृपया पुनः प्रयास करें।");
       } finally {
         setLoading(false);
       }
@@ -87,7 +128,7 @@ const Signup = () => {
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden">
       <AuthBackground />
 
-      <div className="relative z-10 w-full max-w-4xl p-6">
+      <div className="relative z-10 w-full max-w-6xl p-6">
         <div className="auth-card grid grid-cols-1 md:grid-cols-2 gap-0 overflow-hidden rounded-2xl shadow-2xl">
           {/* Marketing / Poster side */}
           <div
@@ -96,14 +137,16 @@ const Signup = () => {
             role="region"
             style={{
               backgroundImage: `url('/img/poster5.png')`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center'
+              backgroundSize: "cover",
+              backgroundPosition: "center",
             }}
           >
             <div className="absolute inset-0 bg-black/45" aria-hidden="true" />
             <div className="relative z-10 text-white">
               <h3 className="text-3xl font-extrabold mb-4">Join us</h3>
-              <p className="mb-6 opacity-90">Create your account to start selling and grow your business.</p>
+              <p className="mb-6 opacity-90">
+                Create your account to start selling and grow your business.
+              </p>
               <ul className="space-y-2 opacity-95">
                 <li>• Easy product onboarding</li>
                 <li>• Secure checkout</li>
@@ -136,7 +179,12 @@ const Signup = () => {
               {step === 1 && (
                 <>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="name">नाम</label>
+                    <label
+                      className="block text-sm font-medium text-gray-700 mb-2"
+                      htmlFor="name"
+                    >
+                      नाम
+                    </label>
                     <input
                       type="text"
                       id="name"
@@ -149,7 +197,12 @@ const Signup = () => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="email">ईमेल</label>
+                    <label
+                      className="block text-sm font-medium text-gray-700 mb-2"
+                      htmlFor="email"
+                    >
+                      ईमेल
+                    </label>
                     <input
                       type="email"
                       id="email"
@@ -162,7 +215,12 @@ const Signup = () => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="phone">फोन (वैकल्पिक)</label>
+                    <label
+                      className="block text-sm font-medium text-gray-700 mb-2"
+                      htmlFor="phone"
+                    >
+                      फोन (वैकल्पिक)
+                    </label>
                     <input
                       type="tel"
                       id="phone"
@@ -174,29 +232,126 @@ const Signup = () => {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="password">पासवर्ड</label>
-                    <input
-                      type="password"
-                      id="password"
-                      name="password"
-                      value={formData.password}
-                      onChange={handleChange}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                      required
-                    />
+                    <label
+                      className="block text-sm font-medium text-gray-700 mb-2"
+                      htmlFor="password"
+                    >
+                      पासवर्ड
+                    </label>
+
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        id="password"
+                        name="password"
+                        value={formData.password}
+                        onChange={handleChange}
+                        className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-orange-600"
+                        aria-label="Toggle password visibility"
+                      >
+                        {showPassword ? (
+                          <EyeOff size={20} />
+                        ) : (
+                          <Eye size={20} />
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="confirmPassword">पासवर्ड पुष्टि करें</label>
-                    <input
-                      type="password"
-                      id="confirmPassword"
-                      name="confirmPassword"
-                      value={formData.confirmPassword}
-                      onChange={handleChange}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                      required
-                    />
+                    <label
+                      className="block text-sm font-medium text-gray-700 mb-2"
+                      htmlFor="confirmPassword"
+                    >
+                      पासवर्ड पुष्टि करें
+                    </label>
+
+                    <div className="relative">
+                      <input
+                        type={showConfirmPassword ? "text" : "password"}
+                        id="confirmPassword"
+                        name="confirmPassword"
+                        value={formData.confirmPassword}
+                        onChange={handleChange}
+                        className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-orange-600"
+                        aria-label="Toggle confirm password visibility"
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff size={20} />
+                        ) : (
+                          <Eye size={20} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Role Selection */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-3">
+                      भूमिका चुनें
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {roles.map((role) => {
+                        const Icon = role.icon;
+                        const isActive = formData.role === role.id;
+
+                        return (
+                          <button
+                            type="button"
+                            key={role.id}
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                role: role.id,
+                              }))
+                            }
+                            className={`border rounded-xl p-4 transition-all duration-200 text-center
+            ${
+              isActive
+                ? "border-orange-600 bg-orange-50 ring-2 ring-orange-500"
+                : "border-gray-200 hover:border-orange-400"
+            }`}
+                          >
+                            {/* Icon */}
+                            <div
+                              className={`mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg
+              ${
+                isActive
+                  ? "bg-orange-600 text-white"
+                  : "bg-gray-100 text-gray-600"
+              }`}
+                            >
+                              <Icon size={20} />
+                            </div>
+
+                            {/* Title */}
+                            <h4 className="font-semibold text-gray-900 text-sm">
+                              {role.label}
+                            </h4>
+
+                            {/* Description */}
+                            <p className="mt-1 text-xs text-gray-600 leading-snug">
+                              {role.desc}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <button
@@ -205,16 +360,23 @@ const Signup = () => {
                     disabled={loading}
                     className="w-full bg-orange-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-orange-700 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'साइन अप हो रहा है...' : 'अगला'}
+                    {loading ? "साइन अप हो रहा है..." : "अगला"}
                   </button>
                 </>
               )}
 
               {step === 2 && (
                 <>
-                  <p className="text-gray-600 mb-4 text-center">आपके ईमेल पर OTP भेजा गया है।</p>
+                  <p className="text-gray-600 mb-4 text-center">
+                    आपके ईमेल पर OTP भेजा गया है।
+                  </p>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="otp">OTP</label>
+                    <label
+                      className="block text-sm font-medium text-gray-700 mb-2"
+                      htmlFor="otp"
+                    >
+                      OTP
+                    </label>
                     <input
                       type="text"
                       id="otp"
@@ -231,7 +393,7 @@ const Signup = () => {
                     disabled={loading}
                     className="w-full bg-orange-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-orange-700 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'सत्यापन हो रहा है...' : 'साइन अप करें'}
+                    {loading ? "सत्यापन हो रहा है..." : "साइन अप करें"}
                   </button>
                   <button
                     type="button"
@@ -245,7 +407,10 @@ const Signup = () => {
             </form>
 
             <p className="mt-4 text-center text-gray-600">
-              पहले से खाता है? <Link to="/login" className="text-orange-600 hover:underline">लॉगिन करें</Link>
+              पहले से खाता है?{" "}
+              <Link to="/login" className="text-orange-600 hover:underline">
+                लॉगिन करें
+              </Link>
             </p>
           </div>
         </div>

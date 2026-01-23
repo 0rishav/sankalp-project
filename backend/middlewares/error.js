@@ -1,7 +1,7 @@
 import ErrorHandler from "../utils/ErrorHandler.js";
 
 export const ErrorMiddleware = (err, req, res, next) => {
-   console.error("🛑 Error stack:", err.stack);
+   console.error(err.stack);
   err.statusCode = err.statusCode || 500;
   err.message = err.message || "Internal server Error";
 

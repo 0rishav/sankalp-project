@@ -11,6 +11,17 @@ import brandRouter from "./routes/brand.js";
 import productRouter from "./routes/product.js";
 import productDescriptionRouter from "./routes/productDescription.js";
 import reviewRouter from "./routes/review.js";
+import agentProfileRouter from "./routes/profile.js";
+import referralRouter from "./routes/refferal.js";
+import referralCodeRouter from "./routes/referralCode.js";
+import userAddressRouter from "./routes/userAddress.js";
+import codCoolectionRouter from "./routes/codCollection.js";
+import orderRouter from "./routes/order.js";
+import orderStatusHistoryRouter from "./routes/orderStatusHistory.js";
+import paymentRouter from "./routes/payment.js";
+import cartRouter from "./routes/cart.js";
+import commissionLedgerRouter from "./routes/commissionLedger.js";
+import billingRouter from "./routes/billing.js";
 
 dotenv.config();
 
@@ -56,7 +67,18 @@ const startServer = async () => {
     app.use("/api/v1/brand", brandRouter);
     app.use("/api/v1/product", productRouter);
     app.use("/api/v1/productDescription", productDescriptionRouter);
+    app.use("/api/v1/cart", cartRouter);
     app.use("/api/v1/review", reviewRouter);
+    app.use("/api/v1/agentProfile", agentProfileRouter);
+    app.use("/api/v1/referral", referralRouter);
+    app.use("/api/v1/referralCode", referralCodeRouter);
+    app.use("/api/v1/userAddress", userAddressRouter);
+    app.use("/api/v1/codCollection", codCoolectionRouter);
+    app.use("/api/v1/order", orderRouter);
+    app.use("/api/v1/orderStatusHistory", orderStatusHistoryRouter);
+    app.use("/api/v1/payment", paymentRouter);
+    app.use("/api/v1/commissionLedger", commissionLedgerRouter);
+    app.use("/api/v1/billing", billingRouter);
 
     app.use(ErrorMiddleware);
 

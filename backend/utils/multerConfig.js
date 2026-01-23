@@ -17,7 +17,7 @@ const allowedExtensions = new Set([
   ".zip",
 ]);
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; 
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
@@ -82,9 +82,8 @@ export const createUploadMiddleware = (fieldsConfig) => {
 };
 
 export const uploadDocumentsMiddleware = createUploadMiddleware([
- 
-  { name: "thumbnail", maxCount: 1 }, 
-  { name: "attachments", maxCount: 2 }, 
+  { name: "thumbnail", maxCount: 1 },
+  { name: "attachments", maxCount: 2 },
 ]);
 
 export const upload = multer(multerOptions);

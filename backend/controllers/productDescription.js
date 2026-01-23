@@ -184,24 +184,6 @@ export const updateProductDescription = CatchAsyncError(
   }
 );
 
-export const getSingleProductDescription = CatchAsyncError(
-  async (req, res, next) => {
-    const { id } = req.params;
-
-    const productDesc = await ProductDescription.findById(id).populate(
-      "productId",
-      "name slug"
-    );
-    if (!productDesc)
-      return next(new ErrorHandler("Product description not found", 404));
-
-    res.status(200).json({
-      success: true,
-      productDescription: productDesc,
-    });
-  }
-);
-
 export const getAllProductDescriptions = CatchAsyncError(
   async (req, res, next) => {
     let { page = 1, limit = 10, isActive } = req.query;
@@ -233,13 +215,41 @@ export const getAllProductDescriptions = CatchAsyncError(
   }
 );
 
+export const getSingleProductDescription = CatchAsyncError(
+  async (req, res, next) => {
+    const { productId } = req.params;
+
+    if (!productId) {
+      return next(new ErrorHandler("productId is required", 400));
+    }
+
+    const productDesc = await ProductDescription.findOne({
+      productId,
+    }).populate("productId", "name slug");
+
+    if (!productDesc) {
+      return next(new ErrorHandler("Product description not found", 404));
+    }
+
+    res.status(200).json({
+      success: true,
+      productDescription: productDesc,
+    });
+  }
+);
+
 export const softDeleteProductDescription = CatchAsyncError(
   async (req, res, next) => {
-    const { id } = req.params;
+    const { productId } = req.params;
 
-    const productDesc = await ProductDescription.findById(id);
-    if (!productDesc)
+    if (!productId) {
+      return next(new ErrorHandler("productId is required", 400));
+    }
+
+    const productDesc = await ProductDescription.findOne({ productId });
+    if (!productDesc) {
       return next(new ErrorHandler("Product description not found", 404));
+    }
 
     productDesc.isDeleted = true;
     await productDesc.save();
@@ -253,20 +263,30 @@ export const softDeleteProductDescription = CatchAsyncError(
 
 export const hardDeleteProductDescription = CatchAsyncError(
   async (req, res, next) => {
-    const { id } = req.params;
+    const { productId } = req.params;
 
-    const productDesc = await ProductDescription.findById(id);
-    if (!productDesc)
+    if (!productId) {
+      return next(new ErrorHandler("productId is required", 400));
+    }
+
+    const productDesc = await ProductDescription.findOne({ productId });
+    if (!productDesc) {
       return next(new ErrorHandler("Product description not found", 404));
+    }
 
     if (productDesc.media && productDesc.media.length > 0) {
       for (const media of productDesc.media) {
-        try {
-          await cloudinary.uploader.destroy(media.public_id, {
-            resource_type: "image",
-          });
-        } catch (err) {
-          console.error("Failed to delete media from Cloudinary:", err.message);
+        if (media.public_id) {
+          try {
+            await cloudinary.uploader.destroy(media.public_id, {
+              resource_type: "image",
+            });
+          } catch (err) {
+            console.error(
+              "Failed to delete media from Cloudinary:",
+              err.message
+            );
+          }
         }
       }
     }
@@ -282,11 +302,16 @@ export const hardDeleteProductDescription = CatchAsyncError(
 
 export const toggleProductDescriptionActive = CatchAsyncError(
   async (req, res, next) => {
-    const { id } = req.params;
+    const { productId } = req.params;
 
-    const productDesc = await ProductDescription.findById(id);
-    if (!productDesc)
+    if (!productId) {
+      return next(new ErrorHandler("productId is required", 400));
+    }
+
+    const productDesc = await ProductDescription.findOne({ productId });
+    if (!productDesc) {
       return next(new ErrorHandler("Product description not found", 404));
+    }
 
     productDesc.isActive = !productDesc.isActive;
     await productDesc.save();

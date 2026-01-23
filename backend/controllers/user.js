@@ -10,6 +10,11 @@ import path from "path";
 import crypto from "crypto";
 import fs from "fs/promises";
 import cloudinary from "../utils/cloudinaryConfig.js";
+import { deleteLocalFiles } from "../utils/deleteLocalFiles.js";
+import ReferralCode from "../models/referralCodeModal.js";
+import mongoose from "mongoose";
+import Referral from "../models/refferalModal.js";
+import Profile from "../models/profileModal.js";
 
 dotenv.config();
 
@@ -21,7 +26,15 @@ const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 const phoneRegex = /^(\+?\d{1,4}[\s-]?)?\d{10,15}$/;
 
 export const registrationUser = CatchAsyncError(async (req, res, next) => {
-  const { name, email, password, confirmPassword, phone } = req.body;
+  const {
+    name,
+    email,
+    password,
+    confirmPassword,
+    phone,
+    role = "user",
+    ref,
+  } = req.body;
 
   if (!emailRegex.test(email))
     return next(new ErrorHandler("Invalid email format", 400));
@@ -30,17 +43,27 @@ export const registrationUser = CatchAsyncError(async (req, res, next) => {
     return next(
       new ErrorHandler(
         "Password must be at least 8 characters long, include uppercase, lowercase, and number",
-        400
-      )
+        400,
+      ),
     );
 
   if (password !== confirmPassword)
     return next(new ErrorHandler("Passwords do not match", 400));
 
+  if (!["user", "agent", "sponsorer"].includes(role))
+    return next(new ErrorHandler("Invalid role", 400));
+
   const existingUser = await User.findOne({ email });
   if (existingUser) return next(new ErrorHandler("Email Already Exists", 400));
 
-  const tempUser = { name, email, password, phone };
+  const tempUser = {
+    name,
+    email,
+    password,
+    phone,
+    role,
+    referralCode: ref,
+  };
 
   const { token, activationCode } = createActivationToken(tempUser);
 
@@ -78,7 +101,7 @@ export const createActivationToken = (user) => {
   const token = jwt.sign(
     { user, activationCode },
     process.env.ACTIVATION_SECRET,
-    { expiresIn: "5m" }
+    { expiresIn: "5m" },
   );
 
   return { token, activationCode };
@@ -92,7 +115,7 @@ export const resendActivationOtp = CatchAsyncError(async (req, res, next) => {
   const existingUser = await User.findOne({ email });
   if (existingUser)
     return next(
-      new ErrorHandler("Email already registered. Please login instead.", 400)
+      new ErrorHandler("Email already registered. Please login instead.", 400),
     );
 
   const tempUser = { email };
@@ -126,7 +149,9 @@ export const activateUser = CatchAsyncError(async (req, res, next) => {
   const { activation_code } = req.body;
   const token = req.cookies.activationToken;
 
-  if (!token) return next(new ErrorHandler("Activation token is missing", 400));
+  if (!token) {
+    return next(new ErrorHandler("Activation token is missing", 400));
+  }
 
   let decoded;
   try {
@@ -135,30 +160,125 @@ export const activateUser = CatchAsyncError(async (req, res, next) => {
     return next(new ErrorHandler("Activation token expired or invalid", 400));
   }
 
-  if (decoded.activationCode !== activation_code)
+  if (decoded.activationCode !== activation_code) {
     return next(new ErrorHandler("Invalid Activation Code", 400));
+  }
 
-  const { name, email, password, phone } = decoded.user;
-
-  const existingUser = await User.findOne({ email });
-  if (existingUser) return next(new ErrorHandler("Email Already Exists", 400));
-
-  const user = await User.create({
+  const {
     name,
     email,
     password,
     phone,
-  });
+    role = "user",
+    referralCode,
+  } = decoded.user;
 
-  user.password = undefined;
+  const existingUser = await User.findOne({ email });
+  if (existingUser) {
+    return next(new ErrorHandler("Email Already Exists", 400));
+  }
 
-  res.clearCookie("activationToken");
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-  res.status(201).json({
-    success: true,
-    message: "User Registered Successfully!",
-    user,
-  });
+  try {
+    // Create User
+    const [newUser] = await User.create(
+      [{ name, email, password, phone, role }],
+      { session },
+    );
+
+    // Handle referral if present
+    if (referralCode) {
+      const referralDoc = await ReferralCode.findOne({
+        code: referralCode,
+        isActive: true,
+        isBlocked: false,
+      }).session(session);
+
+      if (!referralDoc) {
+        await session.commitTransaction();
+        session.endSession();
+        newUser.password = undefined;
+        res.clearCookie("activationToken");
+        return res.status(201).json({
+          success: true,
+          message: "User Registered Successfully (without referral)",
+          user: newUser,
+        });
+      }
+
+      if (referralDoc.expiresAt && referralDoc.expiresAt < new Date()) {
+        referralDoc.isActive = false;
+        referralDoc.isBlocked = true;
+        referralDoc.blockedReason = "Referral code expired";
+        await referralDoc.save({ session });
+        throw new ErrorHandler("Referral code has expired", 400);
+      }
+
+      if (
+        referralDoc.maxUsageAllowed &&
+        referralDoc.usageCount >= referralDoc.maxUsageAllowed
+      ) {
+        referralDoc.isActive = false;
+        referralDoc.isBlocked = true;
+        referralDoc.blockedReason = "Referral usage limit exceeded";
+        await referralDoc.save({ session });
+        throw new ErrorHandler("Referral usage limit exceeded", 400);
+      }
+
+      if (referralDoc.targetRole !== role) {
+        throw new ErrorHandler("Referral code not valid for this role", 400);
+      }
+
+      const existingReferral = await Referral.findOne({
+        referredUserId: newUser._id,
+      }).session(session);
+      if (!existingReferral) {
+        await Referral.create(
+          [
+            {
+              referrerId: referralDoc.ownerId,
+              referrerRole: referralDoc.ownerRole,
+              referredUserId: newUser._id,
+              referredRole: role,
+              referralCode: referralDoc.code,
+              isValid: true,
+              metaSnapshot: {
+                referrerCommissionRate:
+                  referralDoc.ownerRole === "sponsorer"
+                    ? 5
+                    : referralDoc.ownerRole === "agent"
+                      ? 2
+                      : 0,
+                platformVersion: process.env.PLATFORM_VERSION || "1.0",
+              },
+            },
+          ],
+          { session },
+        );
+
+        referralDoc.usageCount += 1;
+        await referralDoc.save({ session });
+      }
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    newUser.password = undefined;
+    res.clearCookie("activationToken");
+
+    res.status(201).json({
+      success: true,
+      message: "User Registered Successfully!",
+      user: newUser,
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(error);
+  }
 });
 
 export const loginUser = CatchAsyncError(async (req, res, next) => {
@@ -181,8 +301,8 @@ export const loginUser = CatchAsyncError(async (req, res, next) => {
     return next(
       new ErrorHandler(
         `Account is locked due to multiple failed attempts. Try again in ${remainingMinutes} minute(s).`,
-        403
-      )
+        403,
+      ),
     );
   }
 
@@ -199,12 +319,10 @@ export const loginUser = CatchAsyncError(async (req, res, next) => {
 
   const accessToken = await user.generateAccessToken();
   const refreshToken = await user.generateRefreshToken();
-
   const refreshTokenHash = crypto
     .createHash("sha256")
     .update(refreshToken)
     .digest("hex");
-
   user.refreshTokenHash = refreshTokenHash;
   await user.save({ validateBeforeSave: false });
 
@@ -218,8 +336,24 @@ export const loginUser = CatchAsyncError(async (req, res, next) => {
     isRevoked: false,
   });
 
-  const isProd = process.env.NODE_ENV === "production";
+  let stepMessage = "";
+  if (["agent", "sponsorer"].includes(user.role)) {
+    if (!user.isActive && user.kycStatus === "pending") {
+      stepMessage = "Your account is pending admin approval. Please wait.";
+    } else if (user.isActive && user.kycStatus === "initial_verified") {
+      stepMessage =
+        "Please submit your KYC documents (Aadhaar, PAN, ID Proof) to proceed.";
+    } else if (user.kycStatus === "submitted") {
+      stepMessage =
+        "Your KYC verification is under review by admin. Please wait.";
+    } else if (user.kycStatus === "rejected") {
+      stepMessage = `Your KYC was rejected: ${
+        user.verificationMessage || "Contact support."
+      }`;
+    }
+  }
 
+  const isProd = process.env.NODE_ENV === "production";
   res.cookie("accessToken", accessToken, {
     httpOnly: true,
     secure: isProd,
@@ -235,12 +369,13 @@ export const loginUser = CatchAsyncError(async (req, res, next) => {
   });
 
   const userResponse = await User.findById(user._id).select(
-    "-password -refreshTokenHash -twoFactorSecret -mfaRecoveryCodes"
+    "-password -refreshTokenHash -twoFactorSecret -mfaRecoveryCodes",
   );
 
   res.status(200).json({
     success: true,
     message: "User logged in successfully",
+    stepMessage,
     user: userResponse,
   });
 });
@@ -290,14 +425,14 @@ export const refreshAccessToken = CatchAsyncError(async (req, res, next) => {
   const incomingRefreshToken = req.cookies.refreshToken;
   if (!incomingRefreshToken) {
     return next(
-      new ErrorHandler("Unauthorized request! No refresh token provided", 401)
+      new ErrorHandler("Unauthorized request! No refresh token provided", 401),
     );
   }
 
   try {
     const decodedToken = jwt.verify(
       incomingRefreshToken,
-      process.env.REFRESH_TOKEN_SECRET
+      process.env.REFRESH_TOKEN_SECRET,
     );
 
     const user = await User.findById(decodedToken._id);
@@ -309,7 +444,7 @@ export const refreshAccessToken = CatchAsyncError(async (req, res, next) => {
       .digest("hex");
     if (incomingTokenHash !== user.refreshTokenHash) {
       return next(
-        new ErrorHandler("Refresh token is invalid or revoked!", 401)
+        new ErrorHandler("Refresh token is invalid or revoked!", 401),
       );
     }
 
@@ -326,7 +461,6 @@ export const refreshAccessToken = CatchAsyncError(async (req, res, next) => {
       userId: user._id,
       type: "refresh_token",
       ipAddress: req.ip || req.headers["x-forwarded-for"] || "Unknown",
-      location: req.body.location || "Unknown",
       deviceInfo: req.headers["user-agent"] || "Unknown",
       refreshTokenHash: user.refreshTokenHash,
       isRevoked: false,
@@ -355,7 +489,7 @@ export const refreshAccessToken = CatchAsyncError(async (req, res, next) => {
   } catch (error) {
     if (error.name === "TokenExpiredError") {
       return next(
-        new ErrorHandler("Refresh token expired. Please login again.", 401)
+        new ErrorHandler("Refresh token expired. Please login again.", 401),
       );
     }
     if (error.name === "JsonWebTokenError") {
@@ -404,7 +538,10 @@ export const resetPassword = async (req, res, next) => {
   if (!token) return next(new ErrorHandler("Reset token is missing", 400));
   if (!newPassword || !confirmPassword)
     return next(
-      new ErrorHandler("Both newPassword and confirmPassword are required", 400)
+      new ErrorHandler(
+        "Both newPassword and confirmPassword are required",
+        400,
+      ),
     );
   if (newPassword !== confirmPassword)
     return next(new ErrorHandler("Passwords do not match", 400));
@@ -414,8 +551,8 @@ export const resetPassword = async (req, res, next) => {
     return next(
       new ErrorHandler(
         "Password must be at least 8 characters long and include uppercase, lowercase, and a number",
-        400
-      )
+        400,
+      ),
     );
   }
 
@@ -452,7 +589,7 @@ export const getCurrentUser = CatchAsyncError(async (req, res, next) => {
   if (!userId) return next(new ErrorHandler("Unauthorized access", 401));
 
   const user = await User.findById(userId).select(
-    "-password -refreshTokenHash -twoFactorToken -mfaRecoveryCodes"
+    "-password -refreshTokenHash -twoFactorToken -mfaRecoveryCodes",
   );
 
   if (!user) return next(new ErrorHandler("User not found", 404));
@@ -541,7 +678,7 @@ export const updateUserProfile = CatchAsyncError(async (req, res, next) => {
     });
 
     const updatedUser = await User.findById(user._id).select(
-      "-password -refreshTokenHash -twoFactorToken -mfaRecoveryCodes"
+      "-password -refreshTokenHash -twoFactorToken -mfaRecoveryCodes",
     );
 
     res.status(200).json({
@@ -583,14 +720,14 @@ export const changePassword = CatchAsyncError(async (req, res, next) => {
     return next(
       new ErrorHandler(
         "Password must be at least 8 characters long, include uppercase, lowercase, and a number",
-        400
-      )
+        400,
+      ),
     );
   }
 
   if (newPassword !== confirmPassword) {
     return next(
-      new ErrorHandler("New password and confirm password do not match", 400)
+      new ErrorHandler("New password and confirm password do not match", 400),
     );
   }
 
@@ -614,7 +751,214 @@ export const changePassword = CatchAsyncError(async (req, res, next) => {
   });
 });
 
+export const generateReferralCode = CatchAsyncError(async (req, res, next) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      throw new ErrorHandler("Unauthorized. Please login.", 401);
+    }
+
+    const user = await User.findById(userId)
+      .select("role isActive isBlocked isDeleted kycStatus")
+      .session(session);
+
+    if (!user || user.isDeleted || user.isBlocked) {
+      throw new ErrorHandler("Unauthorized access", 401);
+    }
+
+    if (!["sponsorer", "agent"].includes(user.role)) {
+      throw new ErrorHandler(
+        "You are not allowed to generate referral codes",
+        403,
+      );
+    }
+
+    if (!user.isActive) {
+      throw new ErrorHandler("Account is not active", 403);
+    }
+
+    if (user.kycStatus !== "verified") {
+      throw new ErrorHandler("KYC verification required", 403);
+    }
+
+    const prefix = user.role === "sponsorer" ? "SPN" : "AGT";
+    const targetRole = user.role === "sponsorer" ? "agent" : "user";
+    const commissionRate = user.role === "sponsorer" ? 5 : 2;
+
+    let referralDoc = await ReferralCode.findOne({
+      ownerId: user._id,
+      ownerRole: user.role,
+      targetRole,
+      isActive: true,
+      isBlocked: false,
+    }).session(session);
+
+    if (!referralDoc) {
+      let referralCode;
+      let isUnique = false;
+
+      while (!isUnique) {
+        referralCode = `${prefix}-${crypto
+          .randomBytes(8)
+          .toString("hex")
+          .toUpperCase()}`;
+
+        const exists = await ReferralCode.findOne({
+          code: referralCode,
+        }).session(session);
+        if (!exists) isUnique = true;
+      }
+
+      const referralLink = `${process.env.FRONTEND_URL}/signup?ref=${referralCode}`;
+
+      const [created] = await ReferralCode.create(
+        [
+          {
+            ownerId: user._id,
+            ownerRole: user.role,
+            code: referralCode,
+            referralLink,
+            targetRole,
+            usageCount: 0,
+            maxUsageAllowed: user.role === "sponsorer" ? 100 : 50,
+            isActive: true,
+            isBlocked: false,
+            createdBy: user._id,
+            metadata: {
+              platform: "web",
+              generatedAt: new Date(),
+              roleSnapshot: user.role,
+            },
+          },
+        ],
+        { session },
+      );
+
+      referralDoc = created;
+    }
+
+    await Profile.findOneAndUpdate(
+      { userId: user._id },
+      {
+        code: referralDoc.code,
+        commissionRate,
+      },
+      { upsert: true, new: true, session },
+    );
+
+    await session.commitTransaction();
+    session.endSession();
+
+    return res.status(201).json({
+      success: true,
+      message: "Referral code ready",
+      referral: referralDoc,
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(error);
+  }
+});
+
 // *************************** ADMIN API ******************************
+
+export const adminCreateUser = CatchAsyncError(async (req, res, next) => {
+  const { name, email, phone, role, password } = req.body;
+
+  if (!name) return next(new ErrorHandler("Name is required", 400));
+  if (!email) return next(new ErrorHandler("Email is required", 400));
+  if (!phone) return next(new ErrorHandler("Phone number is required", 400));
+  if (!role) return next(new ErrorHandler("Role is required", 400));
+  if (!password) return next(new ErrorHandler("Password is required", 400));
+
+  if (password.length < 8) {
+    return next(
+      new ErrorHandler("Password must be at least 8 characters", 400),
+    );
+  }
+
+  const allowedRoles = ["user", "agent", "sponsorer", "admin", "employee"];
+  if (!allowedRoles.includes(role)) {
+    return next(new ErrorHandler("Invalid role provided", 400));
+  }
+
+  const existingUser = await User.findOne({
+    $or: [{ email }, { phone }],
+  });
+
+  if (existingUser) {
+    if (existingUser.email === email) {
+      return next(new ErrorHandler("Email already exists", 409));
+    }
+    if (existingUser.phone === phone) {
+      return next(new ErrorHandler("Phone number already exists", 409));
+    }
+  }
+
+  let isActive = true;
+  let isEmailVerified = true;
+  let kycStatus = "verified";
+  let verificationMessage = "Account created by admin";
+
+  if (role === "agent" || role === "sponsorer") {
+    isActive = false;
+    isEmailVerified = false;
+    kycStatus = "pending";
+    verificationMessage =
+      "Account created by admin. Awaiting KYC verification.";
+  }
+
+  const user = await User.create({
+    name,
+    email,
+    phone,
+    role,
+    password,
+    isActive,
+    isEmailVerified,
+    kycStatus,
+    verificationMessage,
+    googleAuth: false,
+    isBlocked: false,
+    isDeleted: false,
+    loginAttempts: 0,
+    failedOTPAttempts: 0,
+  });
+
+  try {
+    await sendMail({
+      email: user.email,
+      subject: "Your Account Login Credentials",
+      template: "admin-created-user.ejs",
+      data: {
+        name: user.name,
+        email: user.email,
+        password,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    console.error(error.message);
+  }
+
+  res.status(201).json({
+    success: true,
+    message: "User created successfully",
+    data: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      isActive: user.isActive,
+      kycStatus: user.kycStatus,
+    },
+  });
+});
 
 export const getAllUsers = CatchAsyncError(async (req, res, next) => {
   const page = parseInt(req.query.page) || 1;
@@ -647,7 +991,7 @@ export const getAllUsers = CatchAsyncError(async (req, res, next) => {
     userId: req.user._id,
     type: "get_all_users",
     ipAddress: req.ip || req.headers["x-forwarded-for"] || "Unknown",
-    location: req.body.location || "Unknown",
+    location: req.body?.location || "Unknown",
     deviceInfo: req.headers["user-agent"] || "Unknown",
     refreshTokenHash: "",
     isRevoked: false,
@@ -660,6 +1004,21 @@ export const getAllUsers = CatchAsyncError(async (req, res, next) => {
     limit,
     totalUsers,
     totalPages: Math.ceil(totalUsers / limit),
+    users,
+  });
+});
+
+export const getAgentsAndSponsors = CatchAsyncError(async (req, res, next) => {
+  const users = await User.find({
+    role: { $in: ["agent", "sponsorer"] },
+  }).select("_id name role email");
+
+  if (!users.length) {
+    return next(new ErrorHandler("No agent or sponsorer users found", 404));
+  }
+
+  res.status(200).json({
+    success: true,
     users,
   });
 });
@@ -677,7 +1036,7 @@ export const blockUnblockUser = CatchAsyncError(async (req, res, next) => {
 
   if (!["block", "unblock"].includes(action)) {
     return next(
-      new ErrorHandler("Invalid action. Must be 'block' or 'unblock'", 400)
+      new ErrorHandler("Invalid action. Must be 'block' or 'unblock'", 400),
     );
   }
 
@@ -737,5 +1096,196 @@ export const getAuditLogs = CatchAsyncError(async (req, res, next) => {
     totalLogs,
     totalPages: Math.ceil(totalLogs / parseInt(limit)),
     logs,
+  });
+});
+
+export const approveUser = CatchAsyncError(async (req, res, next) => {
+  const { id } = req.params;
+
+  const user = await User.findById(id);
+
+  if (!user) {
+    return next(new ErrorHandler("User not found", 404));
+  }
+
+  if (!["agent", "sponsorer"].includes(user.role)) {
+    return next(
+      new ErrorHandler(
+        `Cannot approve user with role '${user.role}'. Only agent/sponsorer allowed.`,
+        400,
+      ),
+    );
+  }
+
+  if (user.isActive) {
+    return next(new ErrorHandler("User is already active and approved.", 400));
+  }
+
+  user.isActive = true;
+  user.kycStatus = "initial_verified";
+  user.verificationMessage =
+    "Admin approved your account. Please submit KYC documents.";
+
+  await user.save({ validateBeforeSave: false });
+
+  res.status(200).json({
+    success: true,
+    message: `User ${user.name} approved successfully. Next step: submit KYC documents.`,
+    user: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive,
+      kycStatus: user.kycStatus,
+      verificationMessage: user.verificationMessage,
+    },
+  });
+});
+
+export const submitKycDocuments = CatchAsyncError(async (req, res, next) => {
+  const userId = req.user._id;
+  let addressStr = req.body.address;
+
+  const user = await User.findById(userId);
+  if (!user) return next(new ErrorHandler("User not found", 404));
+
+  if (!["agent", "sponsorer"].includes(user.role)) {
+    deleteLocalFiles(req.files);
+    return next(
+      new ErrorHandler(
+        "Only agent or sponsorer can submit KYC documents.",
+        403,
+      ),
+    );
+  }
+
+  if (!user.isActive || user.kycStatus !== "initial_verified") {
+    deleteLocalFiles(req.files);
+    return next(
+      new ErrorHandler(
+        "Your account is not approved by admin yet. Cannot submit KYC.",
+        403,
+      ),
+    );
+  }
+
+  let addressObj;
+  try {
+    addressObj = JSON.parse(addressStr);
+  } catch (err) {
+    deleteLocalFiles(req.files);
+    return next(
+      new ErrorHandler("Invalid address format. Must be a JSON object.", 400),
+    );
+  }
+
+  if (
+    !addressObj.city ||
+    !addressObj.state ||
+    !addressObj.country ||
+    !addressObj.pinCode
+  ) {
+    deleteLocalFiles(req.files);
+    return next(new ErrorHandler("Complete address is required.", 400));
+  }
+
+  const requiredDocs = ["aadhar", "pan", "idProof"];
+  const uploadedDocs = {};
+
+  try {
+    for (let doc of requiredDocs) {
+      if (!req.files[doc] || req.files[doc].length === 0) {
+        throw new Error(`Missing required document: ${doc}`);
+      }
+
+      const filePath = req.files[doc][0].path;
+      const result = await cloudinary.uploader.upload(filePath, {
+        folder: `kyc/${user._id}/${doc}`,
+      });
+
+      uploadedDocs[doc] = {
+        secure_url: result.secure_url,
+        public_id: result.public_id,
+      };
+    }
+
+    user.kycDocuments = uploadedDocs;
+    user.kycLocation = addressObj;
+    user.kycStatus = "submitted";
+    user.verificationMessage =
+      "KYC documents submitted. Awaiting admin verification.";
+
+    await user.save({ validateBeforeSave: false });
+
+    res.status(200).json({
+      success: true,
+      message: "KYC documents and address submitted successfully.",
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isActive: user.isActive,
+        kycStatus: user.kycStatus,
+        verificationMessage: user.verificationMessage,
+        kycDocuments: user.kycDocuments,
+        kycLocation: user.kycLocation,
+      },
+    });
+  } catch (err) {
+    deleteLocalFiles(req.files);
+    return next(new ErrorHandler(err.message, 500));
+  } finally {
+    deleteLocalFiles(req.files);
+  }
+});
+
+export const approveKycByAdmin = CatchAsyncError(async (req, res, next) => {
+  const { id } = req.params;
+
+  const user = await User.findById(id);
+  if (!user) {
+    return next(new ErrorHandler("User not found", 404));
+  }
+
+  if (!["agent", "sponsorer"].includes(user.role)) {
+    return next(
+      new ErrorHandler(
+        "Only agent or sponsorer accounts can be KYC verified.",
+        403,
+      ),
+    );
+  }
+
+  if (user.kycStatus !== "submitted") {
+    return next(
+      new ErrorHandler(
+        "User has not submitted KYC documents yet or already verified.",
+        400,
+      ),
+    );
+  }
+
+  user.kycStatus = "verified";
+  user.verificationMessage =
+    "KYC verified by admin. You can now access your dashboard.";
+
+  await user.save({ validateBeforeSave: false });
+
+  res.status(200).json({
+    success: true,
+    message: `KYC verified successfully for ${user.name} (${user.role})`,
+    user: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isActive: user.isActive,
+      kycStatus: user.kycStatus,
+      verificationMessage: user.verificationMessage,
+      kycDocuments: user.kycDocuments,
+      kycLocation: user.kycLocation,
+    },
   });
 });

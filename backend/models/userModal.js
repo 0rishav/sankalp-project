@@ -23,18 +23,25 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true, minlength: 8 },
     phone: { type: String, unique: true, sparse: true },
     avatar: { type: String },
+
     role: {
       type: String,
-      enum: ["user", "admin", "super_admin"],
+      enum: ["user", "agent", "sponsorer", "admin", "employee"],
       default: "user",
     },
-    isActive: { type: Boolean, default: true },
+
+    isActive: {
+      type: Boolean,
+      default: function () {
+        return this.role === "user";
+      },
+    },
+
     isDeleted: { type: Boolean, default: false },
     isBlocked: { type: Boolean, default: false },
     language: { type: String, enum: ["Hindi", "English"], default: "English" },
 
     address: addressSchema,
-
     googleAuth: { type: Boolean, default: false },
 
     refreshTokenHash: { type: String },
@@ -57,14 +64,67 @@ const userSchema = new mongoose.Schema(
     loginAttempts: { type: Number, default: 0 },
     lockDate: { type: Date },
     lastActive: { type: Date },
+
+    referredBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+    referralCodeUsed: {
+      type: String,
+    },
+
+    kycStatus: {
+      type: String,
+      enum: [
+        "pending",
+        "initial_verified",
+        "submitted",
+        "verified",
+        "rejected",
+      ],
+      default: "pending",
+    },
+
+    kycDocuments: {
+      aadhar: {
+        secure_url: { type: String },
+        public_id: { type: String },
+      },
+      pan: {
+        secure_url: { type: String },
+        public_id: { type: String },
+      },
+      idProof: {
+        secure_url: { type: String },
+        public_id: { type: String },
+      },
+    },
+
+    kycLocation: {
+      city: { type: String },
+      state: { type: String },
+      country: { type: String },
+      pinCode: { type: String },
+    },
+
+    verificationMessage: { type: String },
   },
   { timestamps: true }
 );
 
 userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
-  const salt = await bcrypt.genSalt(12);
-  this.password = await bcrypt.hash(this.password, salt);
+  if (this.isModified("password")) {
+    const salt = await bcrypt.genSalt(12);
+    this.password = await bcrypt.hash(this.password, salt);
+  }
+
+  if ((this.role === "agent" || this.role === "sponsorer") && this.isNew) {
+    this.isActive = false;
+    this.kycStatus = "pending";
+    this.verificationMessage =
+      "Your account is under verification. Please wait for admin approval.";
+  }
+
   next();
 });
 
@@ -106,6 +166,8 @@ userSchema.methods.generateAccessToken = async function () {
       name: this.name,
       email: this.email,
       role: this.role,
+      isActive: this.isActive,
+      kycStatus: this.kycStatus,
     },
     process.env.ACCESS_TOKEN_SECRET,
     { expiresIn: "2h" }
@@ -121,5 +183,4 @@ userSchema.methods.generateRefreshToken = async function () {
 };
 
 const User = mongoose.model("User", userSchema);
-
 export default User;
