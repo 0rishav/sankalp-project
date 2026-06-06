@@ -52,7 +52,7 @@ const Products = () => {
   }, [selectedCategory, searchTerm, page]);
 
   const handleAddToCart = (product) => {
-    console.log(product._id)
+    console.log(product._id);
     dispatch(addToCartAsync(product));
   };
 
@@ -122,51 +122,122 @@ const Products = () => {
 
         {/* Products Grid */}
         {loading ? (
-          <div className="flex justify-center items-center py-20">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-orange-600"></div>
+          /* 🌀 PREMIUM STRUCTURAL SKELETON LOAD SYSTEM */
+          <div className="flex flex-col justify-center items-center py-32 space-y-4">
+            <div className="relative w-12 h-12">
+              <div className="absolute inset-0 rounded-full border-2 border-stone-200/60" />
+              <div className="absolute inset-0 rounded-full border-2 border-t-amber-800 animate-spin" />
+            </div>
+            <span className="text-[10px] font-bold tracking-[0.2em] text-stone-400 uppercase">
+              विवरण लोड हो रहा है...
+            </span>
           </div>
         ) : products.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {products.map((product) => (
-              <div
-                key={product._id}
-                className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow duration-300 flex flex-col"
-              >
-                <img
-                  src={
-                    product.images?.[0]?.secure_url || "/img/placeholder.jpg"
-                  }
-                  alt={product.name.english}
-                  className="w-full h-48 object-cover"
-                />
-                <div className="p-4 flex flex-col flex-grow">
-                  <h3 className="text-lg font-semibold text-gray-800 mb-1">
-                    {product.name.english}
-                  </h3>
-                  <p className="text-sm text-gray-600 flex-grow">
-                    {product.description.english?.substring(0, 60)}...
-                  </p>
-                  <div className="mt-2 flex justify-between items-center">
-                    <span className="text-xl font-bold text-orange-600">
-                      ₹
-                      {product.discountPrice && product.discountPrice > 0
-                        ? product.discountPrice.toFixed(2)
-                        : product.price.toFixed(2)}
-                    </span>
-                    <button
-                      onClick={() => handleAddToCart(product)}
-                      className="bg-orange-600 text-white px-3 py-1 rounded-md hover:bg-orange-700 transition-colors duration-200"
-                    >
-                      Add to Cart
-                    </button>
+          /* 🏛️ ELITE EDITORIAL PRODUCT GRID MATRIX */
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+            {products.map((product) => {
+              const hasDiscount =
+                product.discountPrice && product.discountPrice > 0;
+              const displayPrice = hasDiscount
+                ? product.discountPrice
+                : product.price;
+
+              return (
+                <div
+                  key={product._id}
+                  className="group bg-[#FAF9F5] border border-stone-200/50 rounded-[2rem] overflow-hidden hover:bg-white hover:shadow-[0_30px_60px_rgba(44,42,38,0.04)] hover:border-stone-300/80 transition-all duration-500 flex flex-col relative"
+                >
+                  {/* 🖼️ IMAGE HUB WITH KINETIC SCALE & OVERLAY */}
+                  <div className="w-full h-64 bg-[#FCFBF7] overflow-hidden relative border-b border-stone-100">
+                    <img
+                      src={
+                        product.images?.[0]?.secure_url ||
+                        "/img/placeholder.jpg"
+                      }
+                      alt={product.name.english}
+                      className="w-full h-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.25,1,0.5,1)] group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    {hasDiscount && (
+                      <span className="absolute top-4 left-4 bg-amber-800 text-[#FCFBF7] text-[9px] font-black tracking-widest uppercase py-1 px-2.5 rounded-md shadow-sm">
+                        विशेष लाभ
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 📝 METRIC CONTENT COMPARTMENT */}
+                  <div className="p-6 flex flex-col flex-grow text-left space-y-3">
+                    <div className="space-y-1 flex-grow">
+                      <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide line-clamp-1 group-hover:text-amber-800 transition-colors duration-300">
+                        {product.name.english}
+                      </h3>
+                      <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide line-clamp-2">
+                        {product.description.english ||
+                          "No description available for this sacred product."}
+                      </p>
+                    </div>
+
+                    {/* 💳 PRICING MATRIX & CTA HUB */}
+                    <div className="pt-4 border-t border-stone-200/40 flex items-center justify-between gap-2">
+                      <div className="flex flex-col">
+                        {hasDiscount && (
+                          <span className="text-[11px] font-bold text-stone-400 line-through tracking-wider">
+                            ₹{product.price.toFixed(2)}
+                          </span>
+                        )}
+                        <span className="text-lg font-serif font-black text-stone-900">
+                          ₹{displayPrice.toFixed(2)}
+                        </span>
+                      </div>
+
+                      {/* HIGH-END INTERACTIVE ICON ACCENT CTA */}
+                      <button
+                        onClick={() => handleAddToCart(product)}
+                        className="inline-flex items-center justify-center bg-stone-900 hover:bg-amber-800 text-[#FCFBF7] text-[10px] font-bold tracking-widest uppercase py-3 px-5 rounded-xl transition-colors duration-300 cursor-pointer shadow-sm hover:shadow-md gap-1.5 shrink-0"
+                      >
+                        <span>Add</span>
+                        <svg
+                          className="w-3.5 h-3.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.5}
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M12 4.5v15m7.5-7.5h-15"
+                          />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
-          <div className="text-center py-20 text-gray-500 text-lg">
-            No products found matching your criteria.
+          /* 📭 CLEAN MINIMALIST EMPTY PLACEHOLDER */
+          <div className="text-center py-32 border border-dashed border-stone-200 rounded-[2.5rem] bg-[#FAF9F5]">
+            <svg
+              className="w-8 h-8 text-stone-300 mx-auto mb-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m16.5 0a2.25 2.25 0 00-2.25-2.25H6.622a2.25 2.25 0 00-2.25 2.25m16.5 0V6.75A2.25 2.25 0 0018 4.5H6a2.25 2.25 0 00-2.25 2.25V7.5m16.5 0H3.75"
+              />
+            </svg>
+            <h3 className="text-sm font-serif font-bold text-stone-800 uppercase tracking-widest mb-1">
+              No Artifacts Found
+            </h3>
+            <p className="text-xs text-stone-400 font-medium tracking-wide">
+              No products matched your criteria. Try resetting the filters.
+            </p>
           </div>
         )}
 
@@ -189,68 +260,106 @@ const Products = () => {
           </div>
         )}
 
-        <div className="mt-12 bg-white p-8 rounded-lg shadow-md">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4">
-            Why Choose Our Products?
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <FeatureCard
-              title="Quality Assured"
-              description="All products are carefully selected for their quality and durability."
-              icon={
+        <div className="mt-20 bg-[#FAF9F5] border border-stone-200/60 rounded-[2.5rem] p-10 sm:p-12 shadow-[0_30px_70px_rgba(44,42,38,0.01)] text-left relative overflow-hidden transition-all duration-300">
+          {/* Architectural Accent Header */}
+          <div className="space-y-2 mb-12 border-b border-stone-200/60 pb-6">
+            <span className="text-[10px] font-bold tracking-[0.25em] text-amber-700 uppercase block">
+              Our Promise & Craft
+            </span>
+            <h2 className="text-3xl font-serif font-bold text-stone-900 tracking-wide">
+              Why Choose Our Products?
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="group bg-[#FCFBF7] border border-stone-200/40 rounded-2xl p-6 hover:bg-white hover:shadow-[0_20px_50px_rgba(44,42,38,0.03)] hover:border-stone-300/80 transition-all duration-500 flex flex-col space-y-4">
+              <div className="w-12 h-12 bg-amber-100/40 border border-amber-200/50 rounded-xl flex items-center justify-center text-amber-800 group-hover:bg-stone-900 group-hover:text-[#FCFBF7] transition-all duration-500 shadow-sm">
                 <svg
-                  className="h-8 w-8 text-orange-600"
+                  className="h-5 w-5"
                   fill="none"
                   stroke="currentColor"
+                  strokeWidth={2.5}
                   viewBox="0 0 24 24"
                 >
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M5 13l4 4L19 7"
+                    d="M9 12.75L11.25 15 15 9.75M21 12c0 1.268-.63 2.39-1.593 3.068a3.745 3.745 0 01-1.043 3.296 3.745 3.745 0 01-3.296 1.043A3.745 3.745 0 0112 21c-1.268 0-2.39-.63-3.068-1.593a3.746 3.746 0 01-3.296-1.043 3.745 3.745 0 01-1.043-3.296A3.745 3.745 0 013 12c0-1.268.63-2.39 1.593-3.068a3.745 3.745 0 011.043-3.296 3.746 3.746 0 013.296-1.043A3.746 3.746 0 0112 3c1.268 0 2.39.63 3.068 1.593a3.746 3.746 0 013.296 1.043 3.746 3.746 0 011.043 3.296A3.745 3.745 0 0121 12z"
                   />
                 </svg>
-              }
-            />
-            <FeatureCard
-              title="Fast Delivery"
-              description="Quick and reliable shipping to get your products to you as soon as possible."
-              icon={
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide">
+                  Quality Assured
+                </h3>
+                <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide">
+                  All artifacts are meticulously cataloged and selected for
+                  their uncompromised quality, heritage values, and generational
+                  durability.
+                </p>
+              </div>
+            </div>
+
+            <div className="group bg-[#FCFBF7] border border-stone-200/40 rounded-2xl p-6 hover:bg-white hover:shadow-[0_20px_50px_rgba(44,42,38,0.03)] hover:border-stone-300/80 transition-all duration-500 flex flex-col space-y-4">
+              <div className="w-12 h-12 bg-amber-100/40 border border-amber-200/50 rounded-xl flex items-center justify-center text-amber-800 group-hover:bg-stone-900 group-hover:text-[#FCFBF7] transition-all duration-500 shadow-sm">
                 <svg
-                  className="h-8 w-8 text-orange-600"
+                  className="h-5 w-5"
                   fill="none"
                   stroke="currentColor"
+                  strokeWidth={2.5}
                   viewBox="0 0 24 24"
                 >
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                    d="M8.25 18.75a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM19.5 18.75a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M3.5 5.75h14.286c.613 0 1.148.417 1.305 1.013l1.91 7.24a.75.75 0 01-.724.941H3.5M3.5 5.75L2.3 3.1a.75.75 0 00-.685-.45H.75M3.5 5.75v10.5M3.5 16.25h14"
                   />
                 </svg>
-              }
-            />
-            <FeatureCard
-              title="Customer Satisfaction"
-              description="We're committed to providing excellent customer service and support."
-              icon={
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide">
+                  Priority Dispatch
+                </h3>
+                <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide">
+                  Quick, fully insured and highly secure secure channel shipping
+                  networks to get your products directly to your doorstep in
+                  pristine condition.
+                </p>
+              </div>
+            </div>
+
+            <div className="group bg-[#FCFBF7] border border-stone-200/40 rounded-2xl p-6 hover:bg-white hover:shadow-[0_20px_50px_rgba(44,42,38,0.03)] hover:border-stone-300/80 transition-all duration-500 flex flex-col space-y-4">
+              <div className="w-12 h-12 bg-amber-100/40 border border-amber-200/50 rounded-xl flex items-center justify-center text-amber-800 group-hover:bg-stone-900 group-hover:text-[#FCFBF7] transition-all duration-500 shadow-sm">
                 <svg
-                  className="h-8 w-8 text-orange-600"
+                  className="h-5 w-5"
                   fill="none"
                   stroke="currentColor"
+                  strokeWidth={2.5}
                   viewBox="0 0 24 24"
                 >
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                    d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
                   />
                 </svg>
-              }
-            />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide">
+                  Concierge Support
+                </h3>
+                <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide">
+                  We are committed to rendering top-tier assistance. Our elite
+                  support executives are live round-the-clock to manage your
+                  inquiries.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

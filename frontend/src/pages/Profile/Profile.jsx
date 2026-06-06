@@ -5,7 +5,7 @@ import MyReferrals from "./MyReferrals";
 
 const Profile = () => {
   const [activeTab, setActiveTab] = useState("personal");
-  const [loading, setLoading] = useState(false);
+  // const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -13,7 +13,6 @@ const Profile = () => {
   const { updateProfile, changePasswordContext } = useAuth();
   const { user } = useSelector((state) => state.auth);
 
-  // Profile form state
   const [profileData, setProfileData] = useState({
     name: "",
     phone: "",
@@ -147,7 +146,7 @@ const Profile = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 py-8 pt-24">
-      <div className="container mx-auto px-4">
+      <div className="container mx-auto px-14">
         <h1 className="text-4xl font-bold text-gray-800 mb-8">My Profile</h1>
 
         {/* Success/Error Messages */}
@@ -183,156 +182,277 @@ const Profile = () => {
           </div>
         </div>
 
-        {/* Personal Information Tab */}
         {activeTab === "personal" && (
-          <div className="bg-white p-6 rounded-lg shadow-md">
-            <h2 className="text-2xl font-semibold text-gray-800 mb-4">
-              Personal Information
-            </h2>
-            <form onSubmit={handleProfileSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-gray-700 mb-2" htmlFor="name">
-                    Name
-                  </label>
-                  <input
-                    type="text"
-                    id="name"
-                    name="name"
-                    value={profileData.name}
-                    onChange={handleProfileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                </div>
+          <div className="bg-[#FAF9F5] border border-stone-200/60 rounded-[2.5rem] p-8 sm:p-10 shadow-[0_30px_70px_rgba(44,42,38,0.01)] text-left relative overflow-hidden transition-all duration-300">
+            {/* Header Grid Section */}
+            <div className="border-b border-stone-200/60 pb-6 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="text-[10px] font-bold tracking-[0.25em] text-amber-700 uppercase block">
+                  Account Management
+                </span>
+                <h2 className="text-2xl font-serif font-bold text-stone-900 tracking-wide">
+                  Personal Information
+                </h2>
+              </div>
 
-                <div>
-                  <label className="block text-gray-700 mb-2" htmlFor="phone">
-                    Phone
-                  </label>
-                  <input
-                    type="tel"
-                    id="phone"
-                    name="phone"
-                    value={profileData.phone}
-                    onChange={handleProfileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
-                </div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-100/30 border border-amber-200/50 rounded-full text-[11px] font-bold text-amber-800 tracking-wide uppercase w-fit">
+                <span className="w-1.5 h-1.5 bg-amber-600 rounded-full animate-pulse" />
+                Secure Node Connection
+              </div>
+            </div>
 
-                <div>
-                  <label className="block text-gray-700 mb-2" htmlFor="email">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    id="email"
-                    value={user?.email || ""}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
-                    disabled
-                  />
-                  <p className="text-sm text-gray-500 mt-1">
-                    Email cannot be changed
-                  </p>
-                </div>
+            <form onSubmit={handleProfileSubmit} className="space-y-10">
+              <div className="space-y-6">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-stone-400 border-l-2 border-amber-700/60 pl-3">
+                  Primary Identity
+                </h3>
 
-                <div>
-                  <label
-                    className="block text-gray-700 mb-2"
-                    htmlFor="language"
-                  >
-                    Language
-                  </label>
-                  <select
-                    id="language"
-                    name="language"
-                    value={profileData.language}
-                    onChange={handleProfileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  >
-                    <option value="English">English</option>
-                    <option value="Hindi">हिंदी</option>
-                  </select>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* NAME INPUT */}
+                  <div className="space-y-2">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-700 uppercase"
+                      htmlFor="name"
+                    >
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      id="name"
+                      name="name"
+                      value={profileData.name}
+                      onChange={handleProfileChange}
+                      className="w-full bg-[#FCFBF7] px-4 py-3.5 border border-stone-200 rounded-xl text-sm text-stone-800 placeholder-stone-300 focus:outline-none focus:border-stone-900 focus:bg-white transition-all duration-300 font-medium"
+                      required
+                    />
+                  </div>
+
+                  {/* PHONE INPUT */}
+                  <div className="space-y-2">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-700 uppercase"
+                      htmlFor="phone"
+                    >
+                      Phone Number
+                    </label>
+                    <input
+                      type="text"
+                      id="phone"
+                      name="phone"
+                      value={profileData.phone}
+                      onChange={handleProfileChange}
+                      className="w-full bg-[#FCFBF7] px-4 py-3.5 border border-stone-200 rounded-xl text-sm text-stone-800 placeholder-stone-300 focus:outline-none focus:border-stone-900 focus:bg-white transition-all duration-300 font-medium"
+                      placeholder="+1 (555) 000-0000"
+                    />
+                  </div>
+
+                  {/* EMAIL INPUT (DISABLED STATE BYPASS) */}
+                  <div className="space-y-2">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-400 uppercase"
+                      htmlFor="email"
+                    >
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="email"
+                        id="email"
+                        value={user?.email || ""}
+                        className="w-full bg-stone-100/50 px-4 py-3.5 border border-stone-200/80 rounded-xl text-sm text-stone-400 font-medium cursor-not-allowed pr-10"
+                        disabled
+                      />
+                      <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-300 pointer-events-none">
+                        <svg
+                          className="w-4 h-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.5}
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"
+                          />
+                        </svg>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-stone-400 font-semibold tracking-wide mt-1 pl-1">
+                      Note: Email address cannot be modified.
+                    </p>
+                  </div>
+
+                  {/* LANGUAGE INTERFACE SELECT */}
+                  <div className="space-y-2">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-700 uppercase"
+                      htmlFor="language"
+                    >
+                      Interface Language
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="language"
+                        name="language"
+                        value={profileData.language}
+                        onChange={handleProfileChange}
+                        className="w-full bg-[#FCFBF7] px-4 py-3.5 border border-stone-200 rounded-xl text-sm text-stone-800 focus:outline-none focus:border-stone-900 focus:bg-white transition-all duration-300 font-medium appearance-none cursor-pointer"
+                      >
+                        <option value="English">English (Global Desk)</option>
+                        <option value="Hindi">हिंदी (सनातन माध्यम)</option>
+                      </select>
+                      <div className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none">
+                        <svg
+                          className="w-4 h-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2.5}
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M19.5 8.25l-7.5 7.5-7.5-7.5"
+                          />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    className="block text-gray-700 mb-2"
-                    htmlFor="address.line1"
-                  >
-                    Address Line 1
-                  </label>
-                  <input
-                    type="text"
-                    id="address.line1"
-                    name="address.line1"
-                    value={profileData.address.line1}
-                    onChange={handleProfileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
-                </div>
+              {/* BLOCK 2: GEOGRAPHIC COORDINATES / SHIPPING GRID */}
+              <div className="space-y-6 pt-2">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-stone-400 border-l-2 border-amber-700/60 pl-3">
+                  Shipping Coordinates
+                </h3>
 
-                <div>
-                  <label
-                    className="block text-gray-700 mb-2"
-                    htmlFor="address.city"
-                  >
-                    City
-                  </label>
-                  <input
-                    type="text"
-                    id="address.city"
-                    name="address.city"
-                    value={profileData.address.city}
-                    onChange={handleProfileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
-                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* ADDRESS LINE 1 */}
+                  <div className="space-y-2 md:col-span-2">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-700 uppercase"
+                      htmlFor="address.line1"
+                    >
+                      Address Line 1
+                    </label>
+                    <input
+                      type="text"
+                      id="address.line1"
+                      name="address.line1"
+                      value={profileData.address.line1}
+                      onChange={handleProfileChange}
+                      className="w-full bg-[#FCFBF7] px-4 py-3.5 border border-stone-200 rounded-xl text-sm text-stone-800 placeholder-stone-300 focus:outline-none focus:border-stone-900 focus:bg-white transition-all duration-300 font-medium"
+                    />
+                  </div>
 
-                <div>
-                  <label
-                    className="block text-gray-700 mb-2"
-                    htmlFor="address.state"
-                  >
-                    State
-                  </label>
-                  <input
-                    type="text"
-                    id="address.state"
-                    name="address.state"
-                    value={profileData.address.state}
-                    onChange={handleProfileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
-                </div>
+                  {/* CITY */}
+                  <div className="space-y-2">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-700 uppercase"
+                      htmlFor="address.city"
+                    >
+                      City
+                    </label>
+                    <input
+                      type="text"
+                      id="address.city"
+                      name="address.city"
+                      value={profileData.address.city}
+                      onChange={handleProfileChange}
+                      className="w-full bg-[#FCFBF7] px-4 py-3.5 border border-stone-200 rounded-xl text-sm text-stone-800 placeholder-stone-300 focus:outline-none focus:border-stone-900 focus:bg-white transition-all duration-300 font-medium"
+                    />
+                  </div>
 
-                <div>
-                  <label
-                    className="block text-gray-700 mb-2"
-                    htmlFor="address.zip"
-                  >
-                    ZIP Code
-                  </label>
-                  <input
-                    type="text"
-                    id="address.zip"
-                    name="address.zip"
-                    value={profileData.address.zip}
-                    onChange={handleProfileChange}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  />
+                  {/* STATE */}
+                  <div className="space-y-2">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-700 uppercase"
+                      htmlFor="address.state"
+                    >
+                      State
+                    </label>
+                    <input
+                      type="text"
+                      id="address.state"
+                      name="address.state"
+                      value={profileData.address.state}
+                      onChange={handleProfileChange}
+                      className="w-full bg-[#FCFBF7] px-4 py-3.5 border border-stone-200 rounded-xl text-sm text-stone-800 placeholder-stone-300 focus:outline-none focus:border-stone-900 focus:bg-white transition-all duration-300 font-medium"
+                    />
+                  </div>
+
+                  {/* ZIP CODE */}
+                  <div className="space-y-2 md:col-span-2 lg:col-span-1">
+                    <label
+                      className="block text-[11px] font-bold tracking-wider text-stone-700 uppercase"
+                      htmlFor="address.zip"
+                    >
+                      ZIP Code
+                    </label>
+                    <input
+                      type="text"
+                      id="address.zip"
+                      name="address.zip"
+                      value={profileData.address.zip}
+                      onChange={handleProfileChange}
+                      className="w-full bg-[#FCFBF7] px-4 py-3.5 border border-stone-200 rounded-xl text-sm text-stone-800 placeholder-stone-300 focus:outline-none focus:border-stone-900 focus:bg-white transition-all duration-300 font-medium"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="bg-orange-600 text-white px-6 py-2 rounded-md hover:bg-orange-700 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? "Saving..." : "Save Changes"}
-              </button>
+              {/* KINETIC ACTIONS HUB */}
+              <div className="pt-4 border-t border-stone-200/60 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full sm:w-auto bg-stone-900 hover:bg-amber-800 disabled:bg-stone-300 text-[#FCFBF7] py-4 px-10 text-xs font-bold tracking-widest uppercase rounded-xl transition-colors duration-300 shadow-sm hover:shadow-md cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {saving ? (
+                    <>
+                      <svg
+                        className="animate-spin h-4 w-4 text-white"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        />
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        />
+                      </svg>
+                      <span>Saving Changes...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Save Changes</span>
+                      <svg
+                        className="w-4 h-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2.5}
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                        />
+                      </svg>
+                    </>
+                  )}
+                </button>
+              </div>
             </form>
           </div>
         )}

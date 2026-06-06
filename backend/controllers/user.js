@@ -33,9 +33,10 @@ export const registrationUser = CatchAsyncError(async (req, res, next) => {
     confirmPassword,
     phone,
     role = "user",
-    ref,
+    ref, // referralCode
   } = req.body;
 
+  // 1. Validation
   if (!emailRegex.test(email))
     return next(new ErrorHandler("Invalid email format", 400));
 
@@ -43,8 +44,8 @@ export const registrationUser = CatchAsyncError(async (req, res, next) => {
     return next(
       new ErrorHandler(
         "Password must be at least 8 characters long, include uppercase, lowercase, and number",
-        400,
-      ),
+        400
+      )
     );
 
   if (password !== confirmPassword)
@@ -53,41 +54,90 @@ export const registrationUser = CatchAsyncError(async (req, res, next) => {
   if (!["user", "agent", "sponsorer"].includes(role))
     return next(new ErrorHandler("Invalid role", 400));
 
+  // 2. Check if user exists
   const existingUser = await User.findOne({ email });
   if (existingUser) return next(new ErrorHandler("Email Already Exists", 400));
 
-  const tempUser = {
-    name,
-    email,
-    password,
-    phone,
-    role,
-    referralCode: ref,
-  };
-
-  const { token, activationCode } = createActivationToken(tempUser);
+  // 3. Start Transaction for User Creation + Referral Logic
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
   try {
-    await sendMail({
-      email,
-      subject: "Verify Your Email",
-      template: "activation-mail.ejs",
-      data: { user: { name }, activationCode },
-    });
+    // Create User
+    const [newUser] = await User.create(
+      [{ name, email, password, phone, role }],
+      { session }
+    );
 
-    res.cookie("activationToken", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 5 * 60 * 1000,
-    });
+    // 4. Handle Referral Logic (Directly from ActivateUser)
+    if (ref) {
+      const referralDoc = await ReferralCode.findOne({
+        code: ref,
+        isActive: true,
+        isBlocked: false,
+      }).session(session);
 
-    res.status(200).json({
+      if (referralDoc) {
+        // Validate Referral
+        if (referralDoc.expiresAt && referralDoc.expiresAt < new Date()) {
+          throw new ErrorHandler("Referral code has expired", 400);
+        }
+
+        if (
+          referralDoc.maxUsageAllowed &&
+          referralDoc.usageCount >= referralDoc.maxUsageAllowed
+        ) {
+          throw new ErrorHandler("Referral usage limit exceeded", 400);
+        }
+
+        if (referralDoc.targetRole !== role) {
+          throw new ErrorHandler("Referral code not valid for this role", 400);
+        }
+
+        // Create Referral Entry
+        await Referral.create(
+          [
+            {
+              referrerId: referralDoc.ownerId,
+              referrerRole: referralDoc.ownerRole,
+              referredUserId: newUser._id,
+              referredRole: role,
+              referralCode: ref,
+              isValid: true,
+              metaSnapshot: {
+                referrerCommissionRate:
+                  referralDoc.ownerRole === "sponsorer"
+                    ? 5
+                    : referralDoc.ownerRole === "agent"
+                    ? 2
+                    : 0,
+                platformVersion: process.env.PLATFORM_VERSION || "1.0",
+              },
+            },
+          ],
+          { session }
+        );
+
+        // Update Usage count
+        referralDoc.usageCount += 1;
+        await referralDoc.save({ session });
+      }
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    newUser.password = undefined; 
+
+    res.status(201).json({
       success: true,
-      message: `Please check your email: ${email} for the activation code`,
+      message: "User Registered Successfully!",
+      user: newUser,
     });
-  } catch (err) {
-    return next(new ErrorHandler(err.message, 500));
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(error);
   }
 });
 
@@ -336,23 +386,6 @@ export const loginUser = CatchAsyncError(async (req, res, next) => {
     isRevoked: false,
   });
 
-  let stepMessage = "";
-  if (["agent", "sponsorer"].includes(user.role)) {
-    if (!user.isActive && user.kycStatus === "pending") {
-      stepMessage = "Your account is pending admin approval. Please wait.";
-    } else if (user.isActive && user.kycStatus === "initial_verified") {
-      stepMessage =
-        "Please submit your KYC documents (Aadhaar, PAN, ID Proof) to proceed.";
-    } else if (user.kycStatus === "submitted") {
-      stepMessage =
-        "Your KYC verification is under review by admin. Please wait.";
-    } else if (user.kycStatus === "rejected") {
-      stepMessage = `Your KYC was rejected: ${
-        user.verificationMessage || "Contact support."
-      }`;
-    }
-  }
-
   const isProd = process.env.NODE_ENV === "production";
   res.cookie("accessToken", accessToken, {
     httpOnly: true,
@@ -375,7 +408,6 @@ export const loginUser = CatchAsyncError(async (req, res, next) => {
   res.status(200).json({
     success: true,
     message: "User logged in successfully",
-    stepMessage,
     user: userResponse,
   });
 });
@@ -776,13 +808,13 @@ export const generateReferralCode = CatchAsyncError(async (req, res, next) => {
       );
     }
 
-    if (!user.isActive) {
-      throw new ErrorHandler("Account is not active", 403);
-    }
+    // if (!user.isActive) {
+    //   throw new ErrorHandler("Account is not active", 403);
+    // }
 
-    if (user.kycStatus !== "verified") {
-      throw new ErrorHandler("KYC verification required", 403);
-    }
+    // if (user.kycStatus !== "verified") {
+    //   throw new ErrorHandler("KYC verification required", 403);
+    // }
 
     const prefix = user.role === "sponsorer" ? "SPN" : "AGT";
     const targetRole = user.role === "sponsorer" ? "agent" : "user";

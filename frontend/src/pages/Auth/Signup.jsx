@@ -28,7 +28,6 @@ const roles = [
 ];
 
 const Signup = () => {
-  const [step, setStep] = useState(1);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -36,7 +35,6 @@ const Signup = () => {
     confirmPassword: "",
     phone: "",
     role: "user",
-    otp: "",
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +43,7 @@ const Signup = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const { register, activateUser } = useAuth();
+  const { register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -60,67 +58,41 @@ const Signup = () => {
     if (error) setError("");
   };
 
-  const handleNext = async () => {
-    if (
-      step === 1 &&
-      formData.name &&
-      formData.email &&
-      formData.password &&
-      formData.password === formData.confirmPassword
-    ) {
-      setLoading(true);
-      setError("");
-
-      try {
-        const result = await register({
-          name: formData.name,
-          email: formData.email,
-          password: formData.password,
-          confirmPassword: formData.confirmPassword,
-          phone: formData.phone,
-          role: formData.role,
-          ref: referralCode,
-        });
-
-        if (result.success) {
-          setStep(2);
-        } else {
-          setError(result.message);
-        }
-      } catch (err) {
-        console.log(err.message);
-        setError("साइन अप में त्रुटि। कृपया पुनः प्रयास करें।");
-      } finally {
-        setLoading(false);
-      }
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (step === 2 && formData.otp) {
-      setLoading(true);
-      setError("");
 
-      try {
-        const result = await activateUser({
-          activation_code: formData.otp,
-        });
+    if (formData.password !== formData.confirmPassword) {
+      setError("पासवर्ड मेल नहीं खाते।");
+      return;
+    }
 
-        if (result.success) {
-          setSuccess("साइन अप सफल! आपका खाता सक्रिय हो गया है।");
-          setTimeout(() => {
-            navigate("/login");
-          }, 2000);
-        } else {
-          setError(result.message);
-        }
-      } catch (err) {
-        console.log(err.message);
-        setError("साइन अप में त्रुटि। कृपया पुनः प्रयास करें।");
-      } finally {
-        setLoading(false);
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await register({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        confirmPassword: formData.confirmPassword,
+        phone: formData.phone,
+        role: formData.role,
+        ref: referralCode,
+      });
+
+      if (result.success) {
+        setSuccess("साइन अप सफल! अब आप लॉग इन कर सकते हैं।");
+        setTimeout(() => {
+          navigate("/login");
+        }, 2000);
+      } else {
+        setError(result.message);
       }
+    } catch (err) {
+      console.log(err.message);
+      setError("साइन अप में त्रुटि। कृपया पुनः प्रयास करें।");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -176,234 +148,173 @@ const Signup = () => {
                 </div>
               )}
 
-              {step === 1 && (
-                <>
-                  <div>
-                    <label
-                      className="block text-sm font-medium text-gray-700 mb-2"
-                      htmlFor="name"
-                    >
-                      नाम
-                    </label>
-                    <input
-                      type="text"
-                      id="name"
-                      name="name"
-                      value={formData.name}
-                      onChange={handleChange}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                      required
-                    />
-                  </div>
+              {/* Name */}
+              <div>
+                <label
+                  className="block text-sm font-medium text-gray-700 mb-2"
+                  htmlFor="name"
+                >
+                  नाम
+                </label>
+                <input
+                  type="text"
+                  id="name"
+                  name="name"
+                  value={formData.name}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  required
+                />
+              </div>
 
-                  <div>
-                    <label
-                      className="block text-sm font-medium text-gray-700 mb-2"
-                      htmlFor="email"
-                    >
-                      ईमेल
-                    </label>
-                    <input
-                      type="email"
-                      id="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                      required
-                    />
-                  </div>
+              {/* Email */}
+              <div>
+                <label
+                  className="block text-sm font-medium text-gray-700 mb-2"
+                  htmlFor="email"
+                >
+                  ईमेल
+                </label>
+                <input
+                  type="email"
+                  id="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  required
+                />
+              </div>
 
-                  <div>
-                    <label
-                      className="block text-sm font-medium text-gray-700 mb-2"
-                      htmlFor="phone"
-                    >
-                      फोन (वैकल्पिक)
-                    </label>
-                    <input
-                      type="tel"
-                      id="phone"
-                      name="phone"
-                      value={formData.phone}
-                      onChange={handleChange}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    />
-                  </div>
+              {/* Phone */}
+              <div>
+                <label
+                  className="block text-sm font-medium text-gray-700 mb-2"
+                  htmlFor="phone"
+                >
+                  फोन (वैकल्पिक)
+                </label>
+                <input
+                  type="tel"
+                  id="phone"
+                  name="phone"
+                  value={formData.phone}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
 
-                  <div>
-                    <label
-                      className="block text-sm font-medium text-gray-700 mb-2"
-                      htmlFor="password"
-                    >
-                      पासवर्ड
-                    </label>
-
-                    <div className="relative">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        id="password"
-                        name="password"
-                        value={formData.password}
-                        onChange={handleChange}
-                        className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                        required
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-orange-600"
-                        aria-label="Toggle password visibility"
-                      >
-                        {showPassword ? (
-                          <EyeOff size={20} />
-                        ) : (
-                          <Eye size={20} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      className="block text-sm font-medium text-gray-700 mb-2"
-                      htmlFor="confirmPassword"
-                    >
-                      पासवर्ड पुष्टि करें
-                    </label>
-
-                    <div className="relative">
-                      <input
-                        type={showConfirmPassword ? "text" : "password"}
-                        id="confirmPassword"
-                        name="confirmPassword"
-                        value={formData.confirmPassword}
-                        onChange={handleChange}
-                        className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                        required
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-orange-600"
-                        aria-label="Toggle confirm password visibility"
-                      >
-                        {showConfirmPassword ? (
-                          <EyeOff size={20} />
-                        ) : (
-                          <Eye size={20} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Role Selection */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-3">
-                      भूमिका चुनें
-                    </label>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {roles.map((role) => {
-                        const Icon = role.icon;
-                        const isActive = formData.role === role.id;
-
-                        return (
-                          <button
-                            type="button"
-                            key={role.id}
-                            onClick={() =>
-                              setFormData((prev) => ({
-                                ...prev,
-                                role: role.id,
-                              }))
-                            }
-                            className={`border rounded-xl p-4 transition-all duration-200 text-center
-            ${
-              isActive
-                ? "border-orange-600 bg-orange-50 ring-2 ring-orange-500"
-                : "border-gray-200 hover:border-orange-400"
-            }`}
-                          >
-                            {/* Icon */}
-                            <div
-                              className={`mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg
-              ${
-                isActive
-                  ? "bg-orange-600 text-white"
-                  : "bg-gray-100 text-gray-600"
-              }`}
-                            >
-                              <Icon size={20} />
-                            </div>
-
-                            {/* Title */}
-                            <h4 className="font-semibold text-gray-900 text-sm">
-                              {role.label}
-                            </h4>
-
-                            {/* Description */}
-                            <p className="mt-1 text-xs text-gray-600 leading-snug">
-                              {role.desc}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
+              {/* Password */}
+              <div>
+                <label
+                  className="block text-sm font-medium text-gray-700 mb-2"
+                  htmlFor="password"
+                >
+                  पासवर्ड
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    id="password"
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    required
+                  />
                   <button
                     type="button"
-                    onClick={handleNext}
-                    disabled={loading}
-                    className="w-full bg-orange-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-orange-700 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-orange-600"
                   >
-                    {loading ? "साइन अप हो रहा है..." : "अगला"}
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
-                </>
-              )}
+                </div>
+              </div>
 
-              {step === 2 && (
-                <>
-                  <p className="text-gray-600 mb-4 text-center">
-                    आपके ईमेल पर OTP भेजा गया है।
-                  </p>
-                  <div>
-                    <label
-                      className="block text-sm font-medium text-gray-700 mb-2"
-                      htmlFor="otp"
-                    >
-                      OTP
-                    </label>
-                    <input
-                      type="text"
-                      id="otp"
-                      name="otp"
-                      value={formData.otp}
-                      onChange={handleChange}
-                      className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                      required
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full bg-orange-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-orange-700 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {loading ? "सत्यापन हो रहा है..." : "साइन अप करें"}
-                  </button>
+              {/* Confirm Password */}
+              <div>
+                <label
+                  className="block text-sm font-medium text-gray-700 mb-2"
+                  htmlFor="confirmPassword"
+                >
+                  पासवर्ड पुष्टि करें
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                    className="w-full px-4 py-3 pr-12 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    required
+                  />
                   <button
                     type="button"
-                    onClick={() => setStep(1)}
-                    className="w-full mt-2 text-orange-600 hover:underline"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-orange-600"
                   >
-                    पीछे जाएं
+                    {showConfirmPassword ? (
+                      <EyeOff size={20} />
+                    ) : (
+                      <Eye size={20} />
+                    )}
                   </button>
-                </>
-              )}
+                </div>
+              </div>
+
+              {/* Role Selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-3">
+                  भूमिका चुनें
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {roles.map((role) => {
+                    const Icon = role.icon;
+                    const isActive = formData.role === role.id;
+                    return (
+                      <button
+                        type="button"
+                        key={role.id}
+                        onClick={() =>
+                          setFormData((prev) => ({ ...prev, role: role.id }))
+                        }
+                        className={`border rounded-xl p-4 transition-all duration-200 text-center ${
+                          isActive
+                            ? "border-orange-600 bg-orange-50 ring-2 ring-orange-500"
+                            : "border-gray-200 hover:border-orange-400"
+                        }`}
+                      >
+                        <div
+                          className={`mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg ${
+                            isActive
+                              ? "bg-orange-600 text-white"
+                              : "bg-gray-100 text-gray-600"
+                          }`}
+                        >
+                          <Icon size={20} />
+                        </div>
+                        <h4 className="font-semibold text-gray-900 text-sm">
+                          {role.label}
+                        </h4>
+                        <p className="mt-1 text-xs text-gray-600 leading-snug">
+                          {role.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Submit Button */}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-orange-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-orange-700 transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? "साइन अप हो रहा है..." : "साइन अप करें"}
+              </button>
             </form>
 
             <p className="mt-4 text-center text-gray-600">

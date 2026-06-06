@@ -4,134 +4,102 @@ import CommissionLedger from "../models/commissionLedgerModal.js";
 import User from "../models/userModal.js";
 import ErrorHandler from "../utils/ErrorHandler.js";
 import { CatchAsyncError } from "../middlewares/CatchAsyncError.js";
+import Referral from "../models/refferalModal.js";
 
 export const createBillingAdmin = CatchAsyncError(async (req, res, next) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
   try {
-    const {
-      beneficiaryId,
-      beneficiaryRole,
-      customer,
-      items,
-      discount = 0,
-      taxAmount = 0,
-      paymentMode,
-      remarks,
-    } = req.body;
+    const { userId, customer, items, discount = 0, taxAmount = 0, paymentMode, remarks } = req.body;
 
-
-    if (!beneficiaryId)
-      return next(new ErrorHandler("beneficiaryId is required", 400));
-
-    if (!beneficiaryRole)
-      return next(new ErrorHandler("beneficiaryRole is required", 400));
-
-    if (!["agent", "sponsorer", "user"].includes(beneficiaryRole))
-      return next(new ErrorHandler("Invalid beneficiaryRole", 400));
-
-    const beneficiary = await User.findById(beneficiaryId).session(session);
-    if (!beneficiary)
-      return next(new ErrorHandler("Beneficiary not found", 404));
-
-    if (beneficiary.role !== beneficiaryRole)
-      return next(new ErrorHandler("Beneficiary role mismatch", 400));
-
-    if (!customer)
-      return next(new ErrorHandler("Customer data is required", 400));
-
-    const { name, fatherName, phone, address } = customer;
-    if (!name || !phone || !address)
-      return next(
-        new ErrorHandler("Customer name, phone and address are required", 400)
-      );
-
-    if (!items || !Array.isArray(items) || items.length === 0)
-      return next(
-        new ErrorHandler("At least one product item is required", 400)
-      );
-
+    if (!customer || !customer.name || !customer.phone || !customer.address)
+      return next(new ErrorHandler("Customer name, phone, and address are required", 400));
 
     let subTotal = 0;
-
     const formattedItems = items.map((item) => {
-      const { productName, quantity, unitPrice } = item;
-
-      if (!productName || !quantity || unitPrice == null)
-        throw new Error("Incomplete product data");
-
-      if (quantity <= 0 || unitPrice < 0)
-        throw new Error("Invalid quantity or price");
-
-      const totalPrice = quantity * unitPrice;
+      const totalPrice = item.quantity * item.unitPrice;
       subTotal += totalPrice;
-
-      return { productName, quantity, unitPrice, totalPrice };
+      return { ...item, totalPrice };
     });
 
     const grandTotal = subTotal - discount + taxAmount;
-    if (grandTotal < 0)
-      return next(new ErrorHandler("Grand total cannot be negative", 400));
 
+    const billingData = {
+      customer,
+      items: formattedItems,
+      subTotal,
+      discount,
+      taxAmount,
+      grandTotal,
+      billNumber: `BILL-${Date.now()}`,
+      paymentMode,
+      remarks,
+      createdBy: req.user._id,
+      beneficiaryId: userId || null,
+      beneficiaryRole: userId ? "user" : "walk-in"
+    };
 
-    const commissionLedgers = await CommissionLedger.find({
-      beneficiaryId,
-      beneficiaryRole,
-      status: "pending",
-      isDeleted: false,
-    }).session(session);
+    const [billing] = await Billing.create([billingData], { session });
 
-    const commissionLedgerIds = commissionLedgers.map((l) => l._id);
+    let commissionLedgerIds = [];
+    if (userId) {
+      const userReferral = await Referral.findOne({ referredUserId: userId, isValid: true });
 
+      if (userReferral) {
+        const commissionEntries = [];
+        const agentId = userReferral.referrerId;
 
-    const billNumber = `BILL-${Date.now()}`;
+        const agentCommAmount = (grandTotal * 2) / 100;
+        commissionEntries.push({
+          sourceUserId: userId,
+          beneficiaryRole: "agent",
+          beneficiaryId: agentId,
+          orderAmount: grandTotal,
+          commissionRate: 2,
+          commissionAmount: agentCommAmount,
+          transactionType: "credit",
+          status: "confirmed",
+          isBilled: true,
+          billId: billing._id,
+          orderId: billing._id,
+          referralId: userReferral._id,
+          walletBalanceBefore: 0,
+          walletBalanceAfter: agentCommAmount
+        });
 
-    const [billing] = await Billing.create(
-      [
-        {
-          beneficiaryId,
-          beneficiaryRole,
-          commissionLedgerIds,
-          customer: { name, fatherName, phone, address },
-          items: formattedItems,
-          subTotal,
-          discount,
-          taxAmount,
-          grandTotal,
-          billNumber,
-          paymentMode,
-          remarks,
-          createdBy: req.user._id,
-        },
-      ],
-      { session }
-    );
-
-
-    if (commissionLedgerIds.length > 0) {
-      await CommissionLedger.updateMany(
-        { _id: { $in: commissionLedgerIds } },
-        {
-          $set: {
+        const agentReferral = await Referral.findOne({ referredUserId: agentId, isValid: true });
+        if (agentReferral) {
+          const sponsorCommAmount = (grandTotal * 5) / 100;
+          commissionEntries.push({
+            sourceUserId: userId,
+            beneficiaryRole: "sponsorer",
+            beneficiaryId: agentReferral.referrerId,
+            orderAmount: grandTotal,
+            commissionRate: 5,
+            commissionAmount: sponsorCommAmount,
+            transactionType: "credit",
             status: "confirmed",
             isBilled: true,
             billId: billing._id,
-          },
-        },
-        { session }
-      );
-    }
+            orderId: billing._id,
+            referralId: agentReferral._id,
+            walletBalanceBefore: 0,
+            walletBalanceAfter: sponsorCommAmount
+          });
+        }
 
+        const ledgers = await CommissionLedger.insertMany(commissionEntries, { session });
+        commissionLedgerIds = ledgers.map((l) => l._id);
+        
+        await Billing.findByIdAndUpdate(billing._id, { commissionLedgerIds }, { session });
+      }
+    }
 
     await session.commitTransaction();
     session.endSession();
 
-    res.status(201).json({
-      success: true,
-      message: "Billing created successfully",
-      billing,
-    });
+    res.status(201).json({ success: true, message: "Billing created successfully", billing });
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
@@ -140,23 +108,9 @@ export const createBillingAdmin = CatchAsyncError(async (req, res, next) => {
 });
 
 export const getAllBillingAdmin = CatchAsyncError(async (req, res, next) => {
-  const {
-    page = 1,
-    limit = 20,
-    beneficiaryRole,
-    startDate,
-    endDate,
-    paymentMode,
-  } = req.query;
+  const { page = 1, limit = 20, startDate, endDate, paymentMode } = req.query;
 
   const filter = {};
-
-  if (beneficiaryRole) {
-    if (!["agent", "sponsorer"].includes(beneficiaryRole)) {
-      return next(new ErrorHandler("Invalid beneficiaryRole", 400));
-    }
-    filter.beneficiaryRole = beneficiaryRole;
-  }
 
   if (paymentMode) {
     filter.paymentMode = paymentMode;
@@ -171,20 +125,56 @@ export const getAllBillingAdmin = CatchAsyncError(async (req, res, next) => {
   const skip = (Number(page) - 1) * Number(limit);
 
   const bills = await Billing.find(filter)
-    .populate("beneficiaryId", "name email phone role")
     .populate("createdBy", "name role")
+    .populate({
+      path: "commissionLedgerIds",
+      select: "beneficiaryRole commissionAmount commissionRate beneficiaryId",
+      populate: { path: "beneficiaryId", select: "name role" },
+    })
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(Number(limit));
 
   const totalRecords = await Billing.countDocuments(filter);
 
+  const formattedBills = bills.map((bill) => {
+    const billObj = bill.toObject();
+
+    // Commission ka breakdown nikal lo
+    const agentComm = bill.commissionLedgerIds.find(
+      (l) => l.beneficiaryRole === "agent",
+    );
+    const sponsorComm = bill.commissionLedgerIds.find(
+      (l) => l.beneficiaryRole === "sponsorer",
+    );
+
+    return {
+      ...billObj,
+      commissionBreakdown: {
+        agent: agentComm
+          ? {
+              amount: agentComm.commissionAmount,
+              rate: agentComm.commissionRate,
+              name: agentComm.beneficiaryId?.name,
+            }
+          : null,
+        sponsorer: sponsorComm
+          ? {
+              amount: sponsorComm.commissionAmount,
+              rate: sponsorComm.commissionRate,
+              name: sponsorComm.beneficiaryId?.name,
+            }
+          : null,
+      },
+    };
+  });
+
   res.status(200).json({
     success: true,
     page: Number(page),
     totalPages: Math.ceil(totalRecords / limit),
     totalRecords,
-    bills,
+    bills: formattedBills,
   });
 });
 
@@ -192,16 +182,50 @@ export const getSingleBillingAdmin = CatchAsyncError(async (req, res, next) => {
   const { id } = req.params;
 
   const billing = await Billing.findById(id)
-    .populate("beneficiaryId", "name email phone role")
-    .populate("createdBy", "name role");
+    .populate("createdBy", "name role")
+    .populate({
+      path: "commissionLedgerIds",
+      select: "beneficiaryRole commissionAmount commissionRate beneficiaryId",
+      populate: { path: "beneficiaryId", select: "name role" },
+    });
 
   if (!billing) {
     return next(new ErrorHandler("Billing record not found", 404));
   }
 
+  // Wahi logic jo all-billing mein use kiya tha, taki response uniform rahe
+  const billObj = billing.toObject();
+
+  const agentComm = billing.commissionLedgerIds?.find(
+    (l) => l.beneficiaryRole === "agent",
+  );
+  const sponsorComm = billing.commissionLedgerIds?.find(
+    (l) => l.beneficiaryRole === "sponsorer",
+  );
+
+  const billingWithBreakdown = {
+    ...billObj,
+    commissionBreakdown: {
+      agent: agentComm
+        ? {
+            amount: agentComm.commissionAmount,
+            rate: agentComm.commissionRate,
+            name: agentComm.beneficiaryId?.name,
+          }
+        : null,
+      sponsorer: sponsorComm
+        ? {
+            amount: sponsorComm.commissionAmount,
+            rate: sponsorComm.commissionRate,
+            name: sponsorComm.beneficiaryId?.name,
+          }
+        : null,
+    },
+  };
+
   res.status(200).json({
     success: true,
-    billing,
+    billing: billingWithBreakdown,
   });
 });
 
@@ -234,7 +258,7 @@ export const updateBillingPaymentStatus = CatchAsyncError(
       message: `Payment status updated to ${paymentStatus}`,
       bill,
     });
-  }
+  },
 );
 
 export const approveBillingAdmin = CatchAsyncError(async (req, res, next) => {
@@ -283,7 +307,7 @@ export const softDeleteBillingAdmin = CatchAsyncError(
       success: true,
       message: "Billing soft-deleted successfully",
     });
-  }
+  },
 );
 
 export const restoreBillingAdmin = CatchAsyncError(async (req, res, next) => {

@@ -39,22 +39,19 @@ const Detail = ({ label, value }) => (
 );
 
 const AdminBilling = () => {
-  // State
   const [bills, setBills] = useState([]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
+
   const [filters, setFilters] = useState({
-    beneficiaryRole: "",
-    status: "",
     startDate: "",
     endDate: "",
   });
 
   const [form, setForm] = useState({
-    beneficiaryId: "",
-    beneficiaryRole: "",
+    userId: "",
     customer: {
       name: "",
       fatherName: "",
@@ -64,7 +61,7 @@ const AdminBilling = () => {
     items: [{ productName: "", quantity: 1, unitPrice: 0 }],
     discount: 0,
     taxAmount: 0,
-    paymentMode: "",
+    paymentMode: "cash",
     remarks: "",
   });
 
@@ -76,10 +73,10 @@ const AdminBilling = () => {
 
   const fetchUsers = async () => {
     try {
-      const { data } = await axiosInstance.get("/user/all-agent-sponsorer");
+      const { data } = await axiosInstance.get("/user/all-users?role=user");
       const options = data.users.map((user) => ({
-        value: { id: user._id, role: user.role },
-        label: `${user.name} | ${user.email} | ${user.role}`,
+        value: user._id,
+        label: `${user.name} | ${user.phone}`,
       }));
 
       setUsers(options);
@@ -133,26 +130,24 @@ const AdminBilling = () => {
 
   const subTotal = form.items.reduce(
     (sum, i) => sum + i.quantity * i.unitPrice,
-    0
+    0,
   );
 
   const grandTotal = Math.max(
     subTotal - Number(form.discount) + Number(form.taxAmount),
-    0
+    0,
   );
 
-  // 🔹 Create Bill
   const createBilling = async () => {
     try {
       setLoading(true);
 
       const payload = {
         ...form,
+        userId: selectedUser ? selectedUser.value : null,
         discount: Number(form.discount),
         taxAmount: Number(form.taxAmount),
       };
-
-      console.log("Payload being sent:", payload);
 
       const { data } = await axiosInstance.post("/billing/create", payload);
 
@@ -161,8 +156,7 @@ const AdminBilling = () => {
         fetchBills();
 
         setForm({
-          beneficiaryId: "",
-          beneficiaryRole: "",
+          userId: "",
           customer: { name: "", fatherName: "", phone: "", address: "" },
           items: [{ productName: "", quantity: 1, unitPrice: 0 }],
           discount: 0,
@@ -185,7 +179,7 @@ const AdminBilling = () => {
 
       const { data } = await axiosInstance.patch(
         `/billing/status/${billingId}`,
-        { paymentStatus: newStatus }
+        { paymentStatus: newStatus },
       );
 
       if (data.success) {
@@ -195,13 +189,13 @@ const AdminBilling = () => {
           prev.map((bill) =>
             bill._id === billingId
               ? { ...bill, paymentStatus: newStatus }
-              : bill
-          )
+              : bill,
+          ),
         );
       }
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Failed to update billing status"
+        error.response?.data?.message || "Failed to update billing status",
       );
     } finally {
       setLoading(false);
@@ -213,7 +207,7 @@ const AdminBilling = () => {
       setLoading(true);
 
       const { data } = await axiosInstance.patch(
-        `/billing/soft-delete/${billId}`
+        `/billing/soft-delete/${billId}`,
       );
 
       if (data.success) {
@@ -221,8 +215,8 @@ const AdminBilling = () => {
 
         setBills((prev) =>
           prev.map((bill) =>
-            bill._id === billId ? { ...bill, isDeleted: true } : bill
-          )
+            bill._id === billId ? { ...bill, isDeleted: true } : bill,
+          ),
         );
       }
     } catch (error) {
@@ -243,8 +237,8 @@ const AdminBilling = () => {
 
         setBills((prev) =>
           prev.map((bill) =>
-            bill._id === billId ? { ...bill, isDeleted: false } : bill
-          )
+            bill._id === billId ? { ...bill, isDeleted: false } : bill,
+          ),
         );
       }
     } catch (error) {
@@ -270,19 +264,20 @@ const AdminBilling = () => {
 
         <div>
           <label className="block text-sm font-semibold mb-2">
-            Beneficiary *
+            Select Customer (Optional) *
           </label>
           <Select
             styles={selectStyles}
             options={users}
             value={selectedUser}
-            placeholder="Select Beneficiary"
+            placeholder="Search or Select Customer"
+            isClearable={true}
             onChange={(opt) => {
               setSelectedUser(opt);
               setForm((p) => ({
                 ...p,
-                beneficiaryId: opt.value.id,
-                beneficiaryRole: opt.value.role,
+
+                userId: opt ? opt.value : "",
               }));
             }}
           />
@@ -555,7 +550,14 @@ const AdminBilling = () => {
         ) : (
           <div className="divide-y">
             {bills.map((bill) => {
-              const beneficiary = bill.beneficiaryId || {};
+              
+              const agentComm = bill.commissionLedgerIds?.find(
+                (c) => c.beneficiaryRole === "agent",
+              );
+              const sponsorComm = bill.commissionLedgerIds?.find(
+                (c) => c.beneficiaryRole === "sponsorer",
+              );
+
               return (
                 <div
                   key={bill._id}
@@ -570,15 +572,28 @@ const AdminBilling = () => {
                       </p>
                     </div>
 
-                    {/* BENEFICIARY */}
-                    <div className="lg:col-span-3">
-                      <p className="text-xs text-gray-500">Beneficiary</p>
-                      <p className="font-medium text-gray-900">
-                        {beneficiary.name || "-"}
-                      </p>
-                      <p className="text-xs text-gray-500 capitalize">
-                        {bill.beneficiaryRole || "-"}
-                      </p>
+                    {/* COMMISSION BREAKDOWN (Agent & Sponsorer) */}
+                    <div className="lg:col-span-3 grid grid-cols-2 gap-2 text-center">
+                      <div className="bg-gray-50 p-2 rounded">
+                        <p className="text-[10px] text-gray-500 uppercase">
+                          Agent
+                        </p>
+                        <p className="font-semibold text-xs text-blue-700">
+                          {agentComm
+                            ? `₹${agentComm.commissionAmount?.toLocaleString()}`
+                            : "-"}
+                        </p>
+                      </div>
+                      <div className="bg-gray-50 p-2 rounded">
+                        <p className="text-[10px] text-gray-500 uppercase">
+                          Sponsorer
+                        </p>
+                        <p className="font-semibold text-xs text-green-700">
+                          {sponsorComm
+                            ? `₹${sponsorComm.commissionAmount?.toLocaleString()}`
+                            : "-"}
+                        </p>
+                      </div>
                     </div>
 
                     {/* CUSTOMER PHONE */}
@@ -605,8 +620,8 @@ const AdminBilling = () => {
                       </p>
                     </div>
 
+                    {/* ACTIONS */}
                     <div className="lg:col-span-2 flex flex-col gap-2">
-                      {/* VIEW BUTTON */}
                       <button
                         onClick={() => fetchBillDetails(bill._id)}
                         className="px-4 py-2 text-xs rounded-md bg-blue-600 text-white hover:bg-blue-700 transition w-full"
@@ -614,16 +629,12 @@ const AdminBilling = () => {
                         View
                       </button>
 
-                      {/* UPDATE PAYMENT STATUS DROPDOWN */}
                       <Select
                         value={{
                           value: bill.paymentStatus,
                           label:
-                            bill.paymentStatus === "paid"
-                              ? "Paid"
-                              : bill.paymentStatus === "pending"
-                              ? "Pending"
-                              : "Refunded",
+                            bill.paymentStatus.charAt(0).toUpperCase() +
+                            bill.paymentStatus.slice(1),
                         }}
                         onChange={(option) =>
                           updateBillingStatus(bill._id, option.value)
@@ -633,20 +644,7 @@ const AdminBilling = () => {
                           { value: "paid", label: "Paid" },
                           { value: "refunded", label: "Refunded" },
                         ]}
-                        isSearchable={false}
                         className="w-full text-xs"
-                        styles={{
-                          control: (base) => ({
-                            ...base,
-                            minHeight: "34px",
-                            fontSize: "12px",
-                          }),
-                          menu: (base) => ({
-                            ...base,
-                            fontSize: "12px",
-                            zIndex: 50,
-                          }),
-                        }}
                       />
 
                       {!bill.isDeleted ? (
@@ -713,7 +711,6 @@ const AdminBilling = () => {
         </div>
       )}
 
-      {/* Single Bill Details Modal */}
       {selectedBill && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-end md:items-center justify-center">
           <div className="bg-white w-full md:max-w-5xl md:rounded-xl rounded-t-xl max-h-[95vh] overflow-hidden shadow-xl flex flex-col">
@@ -724,11 +721,11 @@ const AdminBilling = () => {
                   Bill #{selectedBill.billNumber}
                 </h2>
                 <p className="text-sm text-gray-500">
-                  {selectedBill.beneficiaryId.name} •{" "}
-                  {selectedBill.beneficiaryRole}
+                  {selectedBill.createdAt
+                    ? new Date(selectedBill.createdAt).toLocaleDateString()
+                    : "Date N/A"}
                 </p>
               </div>
-
               <button
                 onClick={() => setSelectedBill(null)}
                 className="h-9 w-9 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-600"
@@ -761,6 +758,52 @@ const AdminBilling = () => {
                 </div>
               </div>
 
+              {/* COMMISSION BREAKDOWN */}
+              <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3">
+                  Commission Details
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-white p-3 rounded border border-gray-200">
+                    <p className="text-xs text-gray-500 uppercase">Agent</p>
+                    <p className="font-medium text-gray-900 text-sm">
+                      {selectedBill.commissionBreakdown?.agent?.name ||
+                        "No Agent"}
+                    </p>
+                    <div className="flex justify-between mt-1">
+                      <span className="text-xs text-gray-500">
+                        Rate:{" "}
+                        {selectedBill.commissionBreakdown?.agent?.rate || 0}%
+                      </span>
+                      <span className="text-xs font-semibold text-blue-600">
+                        ₹{" "}
+                        {selectedBill.commissionBreakdown?.agent?.amount?.toLocaleString() ||
+                          0}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="bg-white p-3 rounded border border-gray-200">
+                    <p className="text-xs text-gray-500 uppercase">Sponsorer</p>
+                    <p className="font-medium text-gray-900 text-sm">
+                      {selectedBill.commissionBreakdown?.sponsorer?.name ||
+                        "No Sponsorer"}
+                    </p>
+                    <div className="flex justify-between mt-1">
+                      <span className="text-xs text-gray-500">
+                        Rate:{" "}
+                        {selectedBill.commissionBreakdown?.sponsorer?.rate || 0}
+                        %
+                      </span>
+                      <span className="text-xs font-semibold text-green-600">
+                        ₹{" "}
+                        {selectedBill.commissionBreakdown?.sponsorer?.amount?.toLocaleString() ||
+                          0}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               {/* BILL ITEMS */}
               <div>
                 <h3 className="text-sm font-semibold text-gray-700 mb-3">
@@ -773,16 +816,15 @@ const AdminBilling = () => {
                     <span>Unit Price</span>
                     <span>Total</span>
                   </div>
-
-                  {selectedBill.items.map((item, idx) => (
+                  {selectedBill.items?.map((item, idx) => (
                     <div
                       key={idx}
                       className="grid grid-cols-4 px-4 py-2 border-t"
                     >
                       <span>{item.productName}</span>
                       <span>{item.quantity}</span>
-                      <span>₹ {item.unitPrice}</span>
-                      <span>₹ {item.totalPrice}</span>
+                      <span>₹ {item.unitPrice?.toLocaleString()}</span>
+                      <span>₹ {item.totalPrice?.toLocaleString()}</span>
                     </div>
                   ))}
                 </div>
@@ -792,16 +834,19 @@ const AdminBilling = () => {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <InfoCard
                   label="Sub Total"
-                  value={`₹ ${selectedBill.subTotal}`}
+                  value={`₹ ${selectedBill.subTotal?.toLocaleString()}`}
                 />
                 <InfoCard
                   label="Discount"
-                  value={`₹ ${selectedBill.discount}`}
+                  value={`₹ ${selectedBill.discount?.toLocaleString()}`}
                 />
-                <InfoCard label="Tax" value={`₹ ${selectedBill.taxAmount}`} />
+                <InfoCard
+                  label="Tax"
+                  value={`₹ ${selectedBill.taxAmount?.toLocaleString()}`}
+                />
                 <InfoCard
                   label="Grand Total"
-                  value={`₹ ${selectedBill.grandTotal}`}
+                  value={`₹ ${selectedBill.grandTotal?.toLocaleString()}`}
                 />
               </div>
 
@@ -814,7 +859,7 @@ const AdminBilling = () => {
               </div>
             </div>
 
-            {/* FOOTER (PRINT BUTTON ALWAYS VISIBLE) */}
+            {/* FOOTER */}
             <div className="flex justify-end gap-3 px-6 py-4 border-t bg-white">
               <button
                 onClick={() => setSelectedBill(null)}
@@ -822,7 +867,6 @@ const AdminBilling = () => {
               >
                 Close
               </button>
-
               <button
                 onClick={() => window.print()}
                 className="px-6 py-2 text-sm font-medium rounded-md bg-green-600 text-white hover:bg-green-700 print:hidden"

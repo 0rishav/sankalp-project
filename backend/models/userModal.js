@@ -32,9 +32,7 @@ const userSchema = new mongoose.Schema(
 
     isActive: {
       type: Boolean,
-      default: function () {
-        return this.role === "user";
-      },
+      default: false
     },
 
     isDeleted: { type: Boolean, default: false },
@@ -73,32 +71,32 @@ const userSchema = new mongoose.Schema(
       type: String,
     },
 
-    kycStatus: {
-      type: String,
-      enum: [
-        "pending",
-        "initial_verified",
-        "submitted",
-        "verified",
-        "rejected",
-      ],
-      default: "pending",
-    },
+    // kycStatus: {
+    //   type: String,
+    //   enum: [
+    //     "pending",
+    //     "initial_verified",
+    //     "submitted",
+    //     "verified",
+    //     "rejected",
+    //   ],
+    //   default: "pending",
+    // },
 
-    kycDocuments: {
-      aadhar: {
-        secure_url: { type: String },
-        public_id: { type: String },
-      },
-      pan: {
-        secure_url: { type: String },
-        public_id: { type: String },
-      },
-      idProof: {
-        secure_url: { type: String },
-        public_id: { type: String },
-      },
-    },
+    // kycDocuments: {
+    //   aadhar: {
+    //     secure_url: { type: String },
+    //     public_id: { type: String },
+    //   },
+    //   pan: {
+    //     secure_url: { type: String },
+    //     public_id: { type: String },
+    //   },
+    //   idProof: {
+    //     secure_url: { type: String },
+    //     public_id: { type: String },
+    //   },
+    // },
 
     kycLocation: {
       city: { type: String },
@@ -109,7 +107,7 @@ const userSchema = new mongoose.Schema(
 
     verificationMessage: { type: String },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 userSchema.pre("save", async function (next) {
@@ -170,7 +168,7 @@ userSchema.methods.generateAccessToken = async function () {
       kycStatus: this.kycStatus,
     },
     process.env.ACCESS_TOKEN_SECRET,
-    { expiresIn: "2h" }
+    { expiresIn: "2h" },
   );
 };
 
@@ -178,7 +176,7 @@ userSchema.methods.generateRefreshToken = async function () {
   return jwt.sign(
     { _id: this._id, role: this.role },
     process.env.REFRESH_TOKEN_SECRET,
-    { expiresIn: process.env.REFRESH_TOKEN_EXPIRY || "3d" }
+    { expiresIn: process.env.REFRESH_TOKEN_EXPIRY || "3d" },
   );
 };
 

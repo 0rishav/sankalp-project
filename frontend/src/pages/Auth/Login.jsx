@@ -47,34 +47,22 @@ const Login = () => {
       dispatch(
         setUser({
           ...result.user,
-          stepMessage: result.stepMessage || "",
-        })
+        }),
       );
 
-      const { role, isActive, kycStatus } = result.user;
+      const { role } = result.user;
 
       if (role === "admin" || role === "super_admin") {
         navigate("/admin-dashboard");
-        return;
+      } else if (role === "agent" || role === "sponsorer") {
+        navigate("/agent-dashboard");
+      } else {
+        navigate("/");
       }
-
-      if (role === "agent" || role === "sponsorer") {
-        const step1Done = isActive === true;
-        const step2Done = kycStatus === "verified";
-
-        if (!step1Done || !step2Done) {
-          navigate("/verification-page");
-        } else {
-          navigate("/agent-dashboard");
-        }
-        return;
-      }
-
-      navigate("/");
     } catch (err) {
       console.error(err);
       setError(
-        err.response?.data?.message || "Login failed. Please try again."
+        err.response?.data?.message || "Login failed. Please try again.",
       );
     } finally {
       setLoading(false);
