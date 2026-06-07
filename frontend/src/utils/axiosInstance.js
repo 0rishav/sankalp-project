@@ -16,7 +16,7 @@ const plainAxios = axios.create({
   withCredentials: true,
 });
 
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 0;
 const RETRY_DELAY = 1000;
 
 const getRetryDelay = (attempt) => RETRY_DELAY * Math.pow(2, attempt - 1);
