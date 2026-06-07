@@ -74,19 +74,22 @@ axiosInstance.interceptors.response.use(
       }
     }
 
-    if (!config || (config.__retryCount || 0) >= MAX_RETRIES)
-      return Promise.reject(error);
-
+    // Only retry on network errors or 5xx — never retry 4xx client errors
+    const status = error.response?.status;
     const isRetryable =
-      !error.response ||
-      error.response.status >= 500 ||
+      !error.response || // network/timeout error (no response at all)
+      (status >= 500 && status < 600) || // server errors
       error.code === "ECONNABORTED" ||
       error.code === "NETWORK_ERROR";
 
-    if (!isRetryable) return Promise.reject(error);
+    if (!config || !isRetryable) return Promise.reject(error);
 
+    // Fix: use consistent variable name _retryCount throughout
     config._retryCount = (config._retryCount || 0) + 1;
-    const delay = getRetryDelay(config.__retryCount);
+
+    if (config._retryCount > MAX_RETRIES) return Promise.reject(error);
+
+    const delay = getRetryDelay(config._retryCount);
     await new Promise((resolve) => setTimeout(resolve, delay));
 
     return axiosInstance(config);

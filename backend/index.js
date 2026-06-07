@@ -36,17 +36,8 @@ const startServer = async () => {
     await connectDB();
     console.log("Database connected!");
 
-    const allowedOrigins = [process.env.FRONTEND_URL, "http://localhost:5173"];
-
     const corsOptions = {
-      origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
-          callback(null, true);
-        } else {
-          callback(new Error(`Not allowed by CORS: ${origin}`));
-        }
-      },
-      credentials: true,
+      origin: "*",
       methods: "GET,POST,PUT,DELETE,PATCH",
       allowedHeaders: "Content-Type,Authorization,Origin,Accept",
     };
