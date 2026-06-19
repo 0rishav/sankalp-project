@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthBackground from "../../components/shared/AuthBackground";
-import Logo from "../../../public/img/sankalps.png";
+import Logo from "../../../public/img/logo_sankalp_v2.png";
 import { Eye, EyeOff } from "lucide-react";
 import axiosInstance from "../../utils/axiosInstance";
 import { useDispatch } from "react-redux";

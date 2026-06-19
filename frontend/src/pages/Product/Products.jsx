@@ -17,7 +17,7 @@ const Products = () => {
   const fetchCategories = async () => {
     try {
       const { data } = await axiosInstance.get("/category/all-category");
-      setCategories([{ _id: "All", name: "All" }, ...data.categories]);
+      setCategories([{ _id: "All", name: "सभी" }, ...data.categories]);
     } catch (err) {
       console.error(err);
     }
@@ -52,7 +52,6 @@ const Products = () => {
   }, [selectedCategory, searchTerm, page]);
 
   const handleAddToCart = (product) => {
-    console.log(product._id);
     dispatch(addToCartAsync(product));
   };
 
@@ -61,30 +60,30 @@ const Products = () => {
       <div className="container mx-auto px-4 sm:px-4 md:px-6 lg:px-20">
         {/* Page Header */}
         <div className="text-center mb-10">
-          <h1 className="text-4xl font-bold text-gray-800 mb-2">
-            Our Products
+          <h1 className="text-4xl font-serif font-bold text-stone-900 mb-2 tracking-wide">
+            हमारे उत्पाद
           </h1>
-          <p className="text-gray-600">
-            Discover a wide range of quality products across various categories.
+          <p className="text-stone-500 text-sm tracking-wide">
+            विभिन्न श्रेणियों में उपलब्ध शुद्ध एवं गुणवत्तापूर्ण पूजन सामग्री
           </p>
         </div>
 
         {/* Search Bar */}
-        <div className="flex justify-center mb-6">
+        <div className="flex justify-center mb-8">
           <div className="relative w-full max-w-md">
             <input
               type="text"
-              placeholder="Search products..."
+              placeholder="उत्पाद खोजें..."
               value={searchTerm}
               onChange={(e) => {
                 setSearchTerm(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-4 py-2 pl-10 pr-4 text-gray-700 bg-white border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+              className="w-full px-4 py-2.5 pl-10 pr-4 text-stone-700 bg-white border border-stone-300 rounded-full focus:outline-none focus:ring-2 focus:ring-amber-700 focus:border-transparent shadow-sm"
             />
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <svg
-                className="h-5 w-5 text-gray-400"
+                className="h-5 w-5 text-stone-400"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -101,7 +100,7 @@ const Products = () => {
         </div>
 
         {/* Category Filters */}
-        <div className="mb-8 flex flex-wrap justify-center gap-2">
+        <div className="mb-10 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 max-w-5xl mx-auto">
           {categories.map((cat) => (
             <button
               key={cat._id}
@@ -109,10 +108,10 @@ const Products = () => {
                 setSelectedCategory(cat._id);
                 setPage(1);
               }}
-              className={`px-4 py-2 rounded-full font-medium transition-colors duration-200 ${
+              className={`px-4 py-3 rounded-xl text-sm font-medium text-center leading-snug transition-all duration-200 ${
                 selectedCategory === cat._id
-                  ? "bg-orange-600 text-white"
-                  : "bg-white text-gray-700 border border-gray-300 hover:bg-orange-50 hover:border-orange-500"
+                  ? "bg-amber-800 text-white shadow-sm"
+                  : "bg-white text-stone-700 border border-stone-300 hover:bg-amber-50 hover:border-amber-700"
               }`}
             >
               {cat.name}
@@ -122,7 +121,6 @@ const Products = () => {
 
         {/* Products Grid */}
         {loading ? (
-          /* 🌀 PREMIUM STRUCTURAL SKELETON LOAD SYSTEM */
           <div className="flex flex-col justify-center items-center py-32 space-y-4">
             <div className="relative w-12 h-12">
               <div className="absolute inset-0 rounded-full border-2 border-stone-200/60" />
@@ -133,7 +131,6 @@ const Products = () => {
             </span>
           </div>
         ) : products.length > 0 ? (
-          /* 🏛️ ELITE EDITORIAL PRODUCT GRID MATRIX */
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
             {products.map((product) => {
               const hasDiscount =
@@ -147,14 +144,14 @@ const Products = () => {
                   key={product._id}
                   className="group bg-[#FAF9F5] border border-stone-200/50 rounded-[2rem] overflow-hidden hover:bg-white hover:shadow-[0_30px_60px_rgba(44,42,38,0.04)] hover:border-stone-300/80 transition-all duration-500 flex flex-col relative"
                 >
-                  {/* 🖼️ IMAGE HUB WITH KINETIC SCALE & OVERLAY */}
+                  {/* IMAGE */}
                   <div className="w-full h-64 bg-[#FCFBF7] overflow-hidden relative border-b border-stone-100">
                     <img
                       src={
                         product.images?.[0]?.secure_url ||
                         "/img/placeholder.jpg"
                       }
-                      alt={product.name.english}
+                      alt={product.name?.hindi}
                       className="w-full h-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.25,1,0.5,1)] group-hover:scale-105"
                       loading="lazy"
                     />
@@ -165,19 +162,19 @@ const Products = () => {
                     )}
                   </div>
 
-                  {/* 📝 METRIC CONTENT COMPARTMENT */}
+                  {/* CONTENT */}
                   <div className="p-6 flex flex-col flex-grow text-left space-y-3">
                     <div className="space-y-1 flex-grow">
                       <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide line-clamp-1 group-hover:text-amber-800 transition-colors duration-300">
-                        {product.name.english}
+                        {product.name?.hindi}
                       </h3>
                       <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide line-clamp-2">
-                        {product.description.english ||
-                          "No description available for this sacred product."}
+                        {product.description?.hindi ||
+                          "इस उत्पाद का विवरण उपलब्ध नहीं है।"}
                       </p>
                     </div>
 
-                    {/* 💳 PRICING MATRIX & CTA HUB */}
+                    {/* PRICE + ADD TO CART */}
                     <div className="pt-4 border-t border-stone-200/40 flex items-center justify-between gap-2">
                       <div className="flex flex-col">
                         {hasDiscount && (
@@ -190,12 +187,11 @@ const Products = () => {
                         </span>
                       </div>
 
-                      {/* HIGH-END INTERACTIVE ICON ACCENT CTA */}
                       <button
                         onClick={() => handleAddToCart(product)}
                         className="inline-flex items-center justify-center bg-stone-900 hover:bg-amber-800 text-[#FCFBF7] text-[10px] font-bold tracking-widest uppercase py-3 px-5 rounded-xl transition-colors duration-300 cursor-pointer shadow-sm hover:shadow-md gap-1.5 shrink-0"
                       >
-                        <span>Add</span>
+                        <span>जोड़ें</span>
                         <svg
                           className="w-3.5 h-3.5"
                           fill="none"
@@ -217,7 +213,6 @@ const Products = () => {
             })}
           </div>
         ) : (
-          /* 📭 CLEAN MINIMALIST EMPTY PLACEHOLDER */
           <div className="text-center py-32 border border-dashed border-stone-200 rounded-[2.5rem] bg-[#FAF9F5]">
             <svg
               className="w-8 h-8 text-stone-300 mx-auto mb-4"
@@ -233,10 +228,10 @@ const Products = () => {
               />
             </svg>
             <h3 className="text-sm font-serif font-bold text-stone-800 uppercase tracking-widest mb-1">
-              No Artifacts Found
+              कोई उत्पाद नहीं मिला
             </h3>
             <p className="text-xs text-stone-400 font-medium tracking-wide">
-              No products matched your criteria. Try resetting the filters.
+              आपकी खोज से मेल खाता कोई उत्पाद नहीं मिला। कृपया फ़िल्टर बदल कर पुनः प्रयास करें।
             </p>
           </div>
         )}
@@ -248,10 +243,10 @@ const Products = () => {
               <button
                 key={p}
                 onClick={() => setPage(p)}
-                className={`px-4 py-2 rounded-md border font-medium ${
+                className={`w-10 h-10 rounded-lg border font-medium transition-colors duration-200 ${
                   page === p
-                    ? "bg-orange-600 text-white border-orange-600"
-                    : "bg-white text-gray-700 border-gray-300 hover:bg-orange-50"
+                    ? "bg-amber-800 text-white border-amber-800"
+                    : "bg-white text-stone-700 border-stone-300 hover:bg-amber-50"
                 }`}
               >
                 {p}
@@ -260,14 +255,14 @@ const Products = () => {
           </div>
         )}
 
+        {/* Trust / Promise Section */}
         <div className="mt-20 bg-[#FAF9F5] border border-stone-200/60 rounded-[2.5rem] p-10 sm:p-12 shadow-[0_30px_70px_rgba(44,42,38,0.01)] text-left relative overflow-hidden transition-all duration-300">
-          {/* Architectural Accent Header */}
           <div className="space-y-2 mb-12 border-b border-stone-200/60 pb-6">
             <span className="text-[10px] font-bold tracking-[0.25em] text-amber-700 uppercase block">
-              Our Promise & Craft
+              हमारा वादा
             </span>
             <h2 className="text-3xl font-serif font-bold text-stone-900 tracking-wide">
-              Why Choose Our Products?
+              हमारे उत्पाद ही क्यों चुनें?
             </h2>
           </div>
 
@@ -290,12 +285,10 @@ const Products = () => {
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide">
-                  Quality Assured
+                  शुद्धता की गारंटी
                 </h3>
                 <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide">
-                  All artifacts are meticulously cataloged and selected for
-                  their uncompromised quality, heritage values, and generational
-                  durability.
+                  सभी सामग्री को सावधानीपूर्वक चुना जाता है, ताकि आपको शुद्ध, उत्तम गुणवत्ता वाली पूजन सामग्री ही मिले।
                 </p>
               </div>
             </div>
@@ -323,12 +316,10 @@ const Products = () => {
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide">
-                  Priority Dispatch
+                  त्वरित डिलीवरी
                 </h3>
                 <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide">
-                  Quick, fully insured and highly secure secure channel shipping
-                  networks to get your products directly to your doorstep in
-                  pristine condition.
+                  सुरक्षित एवं भरोसेमंद नेटवर्क के माध्यम से आपका ऑर्डर सही समय पर आपके घर तक पहुँचाया जाता है।
                 </p>
               </div>
             </div>
@@ -351,12 +342,10 @@ const Products = () => {
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-base font-serif font-bold text-stone-900 tracking-wide">
-                  Concierge Support
+                  सहयोगपूर्ण सेवा
                 </h3>
                 <p className="text-[13px] text-stone-400 font-medium leading-relaxed tracking-wide">
-                  We are committed to rendering top-tier assistance. Our elite
-                  support executives are live round-the-clock to manage your
-                  inquiries.
+                  आपकी हर समस्या के समाधान के लिए हमारी सहायता टीम सदैव उपलब्ध है।
                 </p>
               </div>
             </div>
@@ -366,15 +355,5 @@ const Products = () => {
     </div>
   );
 };
-
-const FeatureCard = ({ title, description, icon }) => (
-  <div className="text-center">
-    <div className="bg-orange-100 rounded-full p-4 w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-      {icon}
-    </div>
-    <h3 className="text-lg font-semibold text-gray-800 mb-2">{title}</h3>
-    <p className="text-gray-600">{description}</p>
-  </div>
-);
 
 export default Products;

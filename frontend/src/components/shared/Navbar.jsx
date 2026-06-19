@@ -52,7 +52,7 @@ const Navbar = () => {
                 <div className="relative flex items-center justify-center transition-transform duration-300 group-hover:scale-102">
                   {/* Faltu ka heavy background dabba hata diya, logo ab clean aur free hai */}
                   <img
-                    src="/img/sankalps.png"
+                    src="/img/logo_sankalp_v2.png"
                     alt="संकल्प Logo"
                     className="h-12 w-auto object-contain filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.02)]"
                   />
